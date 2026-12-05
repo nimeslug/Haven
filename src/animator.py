@@ -34,7 +34,7 @@ class Animator(QObject):
     # Açlık
     HUNGER_DECAY_PER_MIN: float = 1.0     # dakikada kaç puan düşer
     HUNGER_FEED_AMOUNT: float = 30.0      # (kullanılmıyor; hunger_boost FOODS'tan gelir)
-    HUNGER_FEED_COOLDOWN_MS: int = 15000  # 15 sn — sadece spam koruması
+    HUNGER_FEED_COOLDOWN_MS: int = 5000  # 15 sn — sadece spam koruması
     HUNGER_MAX: float = 100.0
     HUNGER_MIN: float = 0.0
 
@@ -140,9 +140,12 @@ class Animator(QObject):
         if name not in self.pet.behaviors:
             return
         # Yürümeyi iptal et
+        was_walking = self._is_walking
         self._is_walking = False
         self._hop_phase = "idle"
         self._frame_timer.stop()
+        if was_walking:
+            self.walk_ended.emit()  # YENİ — yarıda kesilen yürüyüş de sayılsın
         self._current_behavior = self.pet.behaviors[name]
         self._current_frame_index = 0
         self._show_current_frame()
@@ -166,6 +169,7 @@ class Animator(QObject):
         self._walk_remaining_distance = 0.0
         self.offset_changed.emit(0)
         self._emit_current_frame(self.pet.idle_pixmap)
+        self.walk_ended.emit()  # YENİ — kenara çarpıp duran yürüyüş de sayılsın
         self._schedule_next_idle_event()
 
     def is_sleeping(self) -> bool:
