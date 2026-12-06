@@ -1,13 +1,14 @@
 """
 main_tab.py
 -----------
-🐾 Ana sekme — durum, açlık, envanter, hızlı komutlar.
+🐾 Ana sekme: durum, görevler, beslenme, envanter özeti, hızlı komutlar.
 """
 from __future__ import annotations
 
+import math
 import time
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QGridLayout, QProgressBar, QScrollArea, QInputDialog
@@ -15,6 +16,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QFont
 
 from inventory import FOODS, seconds_until_next_daily, can_claim_daily_reward
+from quests import get_template_by_key
 
 
 class MainTab(QWidget):
@@ -22,28 +24,75 @@ class MainTab(QWidget):
         super().__init__(parent)
         self.haven_app = haven_app
 
-        # Ana layout — scroll area barındırır
         outer_layout = QVBoxLayout(self)
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
 
-        # Scroll area
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setStyleSheet("QScrollArea { background: transparent; }")
         outer_layout.addWidget(scroll)
 
-        # İçerik konteynerı (bunun içine _build_ui inşa edecek)
         self._content = QWidget()
-        self._content.setStyleSheet("background: transparent;")
+        self._content.setObjectName("mainContent")
+        self._content.setStyleSheet("QWidget#mainContent { background: transparent; }")
         scroll.setWidget(self._content)
 
+        self._quest_widgets = {}
         self._build_ui()
 
         self._status_timer = QTimer(self)
         self._status_timer.timeout.connect(self._refresh_status)
         self._status_timer.start(500)
+
+    # ---------------- stil yardımcıları ----------------
+
+    @staticmethod
+    def _box_style(name: str, bg: str, border: str = "") -> str:
+        """Kutu stilini SADECE o kutuya uygular (#isim seçici).
+        'QFrame { ... }' yazarsak içindeki tüm QLabel'lar da çerçeve alır."""
+        border_css = f"border: 1px solid {border};" if border else ""
+        return f"QFrame#{name} {{ background: {bg}; {border_css} border-radius: 10px; }}"
+
+    def _button_style(self) -> str:
+        return """
+            QPushButton {
+                background: #fff;
+                border: 1.5px solid #e0e0e0;
+                border-radius: 10px;
+                font-size: 14px;
+                font-weight: 500;
+                padding: 6px 14px;
+            }
+            QPushButton:hover {
+                background: #f2f2f5;
+                border-color: #c9c9d0;
+            }
+            QPushButton:pressed {
+                background: #e8e8ed;
+            }
+            QPushButton:disabled {
+                background: #f5f5f5;
+                color: #aaa;
+                border-color: #eee;
+            }
+        """
+
+    def _hunger_bar_style(self, color: str) -> str:
+        return f"""
+            QProgressBar {{
+                background: #f0e6d2;
+                border-radius: 7px;
+                border: none;
+            }}
+            QProgressBar::chunk {{
+                background: {color};
+                border-radius: 7px;
+            }}
+        """
+
+    # ---------------- arayüz ----------------
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self._content)
@@ -93,7 +142,8 @@ class MainTab(QWidget):
 
         # ---- Durum kutusu ----
         status_box = QFrame()
-        status_box.setStyleSheet("QFrame { background: #f7f7f9; border-radius: 10px; }")
+        status_box.setObjectName("statusBox")
+        status_box.setStyleSheet(self._box_style("statusBox", "#f7f7f9"))
         sl = QVBoxLayout(status_box)
         sl.setContentsMargins(14, 12, 14, 12)
         sl.setSpacing(6)
@@ -110,9 +160,8 @@ class MainTab(QWidget):
 
         # ---- Görevler kutusu ----
         quests_box = QFrame()
-        quests_box.setStyleSheet(
-            "QFrame { background: #fef4f7; border: 1px solid #f0c8d0; border-radius: 10px; }"
-        )
+        quests_box.setObjectName("questsBox")
+        quests_box.setStyleSheet(self._box_style("questsBox", "#fef4f7", "#f0c8d0"))
         ql = QVBoxLayout(quests_box)
         ql.setContentsMargins(14, 12, 14, 12)
         ql.setSpacing(8)
@@ -122,29 +171,39 @@ class MainTab(QWidget):
         qtitle.setStyleSheet("font-size: 13px; font-weight: 700; color: #a04060;")
         qh.addWidget(qtitle)
         qh.addStretch()
+        self._quest_round_label = QLabel("")
+        self._quest_round_label.setStyleSheet("font-size: 11px; font-weight: 600; color: #b07080;")
+        qh.addWidget(self._quest_round_label)
         ql.addLayout(qh)
 
-        # Görev satırları — her görev için bir widget
         self._quest_rows_container = QVBoxLayout()
         self._quest_rows_container.setSpacing(6)
         ql.addLayout(self._quest_rows_container)
-
-        # Görev widget'larını burada saklayacağız
-        self._quest_widgets = {}
         self._build_quest_rows()
+
+        self._new_quest_btn = QPushButton("🆕  Yeni görev al")
+        self._new_quest_btn.setMinimumHeight(38)
+        self._new_quest_btn.setStyleSheet(self._button_style())
+        self._new_quest_btn.clicked.connect(self._on_new_quests_clicked)
+        self._new_quest_btn.hide()
+        ql.addWidget(self._new_quest_btn)
+
+        self._quests_done_label = QLabel("Bugünlük hepsi tamam 🎉 Yarın yeni görevler gelecek")
+        self._quests_done_label.setStyleSheet("font-size: 12px; font-weight: 600; color: #6a9a6a;")
+        self._quests_done_label.setWordWrap(True)
+        self._quests_done_label.hide()
+        ql.addWidget(self._quests_done_label)
 
         layout.addWidget(quests_box)
 
         # ---- Açlık göstergesi ----
         hunger_box = QFrame()
-        hunger_box.setStyleSheet(
-            "QFrame { background: #fff8ee; border: 1px solid #f0e0c0; border-radius: 10px; }"
-        )
+        hunger_box.setObjectName("hungerBox")
+        hunger_box.setStyleSheet(self._box_style("hungerBox", "#fff8ee", "#f0e0c0"))
         hl = QVBoxLayout(hunger_box)
         hl.setContentsMargins(14, 14, 14, 14)
         hl.setSpacing(10)
 
-        # Başlık satırı
         hh = QHBoxLayout()
         ht = QLabel("🥕 Beslenme")
         ht.setStyleSheet("font-size: 13px; font-weight: 700; color: #555;")
@@ -155,7 +214,6 @@ class MainTab(QWidget):
         hh.addWidget(self._hunger_percent_label)
         hl.addLayout(hh)
 
-        # Progress bar
         self._hunger_bar = QProgressBar()
         self._hunger_bar.setMinimum(0)
         self._hunger_bar.setMaximum(100)
@@ -165,12 +223,10 @@ class MainTab(QWidget):
         self._hunger_bar.setStyleSheet(self._hunger_bar_style("#8BC34A"))
         hl.addWidget(self._hunger_bar)
 
-        # Mood label
         self._hunger_mood_label = QLabel("Ruh hali: —")
         self._hunger_mood_label.setStyleSheet("font-size: 12px; color: #666;")
         hl.addWidget(self._hunger_mood_label)
 
-        # Yem butonları
         feed_row = QHBoxLayout()
         feed_row.setSpacing(8)
         self._feed_buttons = {}
@@ -183,7 +239,6 @@ class MainTab(QWidget):
             self._feed_buttons[food_key] = btn
         hl.addLayout(feed_row)
 
-        # Yem durum yazısı
         self._feed_status_label = QLabel("")
         self._feed_status_label.setStyleSheet("font-size: 11px; color: #999;")
         self._feed_status_label.setMinimumHeight(16)
@@ -193,19 +248,16 @@ class MainTab(QWidget):
 
         # ---- Envanter ----
         inv_box = QFrame()
-        inv_box.setStyleSheet(
-            "QFrame { background: #f0f9f0; border: 1px solid #d4e8d4; border-radius: 10px; }"
-        )
+        inv_box.setObjectName("invBox")
+        inv_box.setStyleSheet(self._box_style("invBox", "#f0f9f0", "#d4e8d4"))
         il = QVBoxLayout(inv_box)
         il.setContentsMargins(14, 14, 14, 14)
         il.setSpacing(10)
 
-        # Başlık
         it = QLabel("🎒 Envanter")
         it.setStyleSheet("font-size: 13px; font-weight: 700; color: #555;")
         il.addWidget(it)
 
-        # Yem sayıları
         counts_row = QHBoxLayout()
         counts_row.setSpacing(20)
         self._count_labels = {}
@@ -217,7 +269,6 @@ class MainTab(QWidget):
         counts_row.addStretch()
         il.addLayout(counts_row)
 
-        # Günlük ödül satırı
         daily_row = QHBoxLayout()
         daily_row.setSpacing(10)
         self._daily_btn = QPushButton("🎁 Günlük havuç sepeti")
@@ -259,42 +310,110 @@ class MainTab(QWidget):
         layout.addLayout(grid)
         layout.addStretch()
 
-    def _button_style(self) -> str:
-        return """
-            QPushButton {
-                background: #fff;
-                border: 1.5px solid #e0e0e0;
-                border-radius: 10px;
-                font-size: 14px;
-                font-weight: 500;
-                padding: 6px 14px;
-            }
-            QPushButton:hover {
-                background: #f2f2f5;
-                border-color: #c9c9d0;
-            }
-            QPushButton:pressed {
-                background: #e8e8ed;
-            }
-            QPushButton:disabled {
-                background: #f5f5f5;
-                color: #aaa;
-                border-color: #eee;
-            }
-        """
+    # ---------------- görevler ----------------
 
-    def _hunger_bar_style(self, color: str) -> str:
-        return f"""
-            QProgressBar {{
-                background: #f0e6d2;
-                border-radius: 7px;
-                border: none;
-            }}
-            QProgressBar::chunk {{
-                background: {color};
-                border-radius: 7px;
-            }}
-        """
+    def _build_quest_rows(self) -> None:
+        """Mevcut görevler için satırları baştan kur."""
+        while self._quest_rows_container.count():
+            item = self._quest_rows_container.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.deleteLater()
+        self._quest_widgets = {}
+
+        quests = self.haven_app.get_daily_quests()
+        if not quests:
+            empty = QLabel("Görev yok. Yeni görevler yakında geliyor.")
+            empty.setStyleSheet("font-size: 11px; color: #999; padding: 4px;")
+            self._quest_rows_container.addWidget(empty)
+            return
+
+        for quest in quests:
+            template = get_template_by_key(quest["key"])
+            if template is None:
+                continue
+
+            row = QWidget()
+            rl = QHBoxLayout(row)
+            rl.setContentsMargins(0, 0, 0, 0)
+            rl.setSpacing(8)
+
+            icon_lbl = QLabel(template.icon)
+            icon_lbl.setStyleSheet("font-size: 18px;")
+            icon_lbl.setFixedWidth(28)
+            rl.addWidget(icon_lbl)
+
+            text_col = QVBoxLayout()
+            text_col.setSpacing(2)
+
+            title_row = QHBoxLayout()
+            title_row.setSpacing(6)
+            title_lbl = QLabel(template.title)
+            title_lbl.setStyleSheet("font-size: 12px; color: #444;")
+            title_row.addWidget(title_lbl)
+            title_row.addStretch()
+            progress_lbl = QLabel(f"{quest['progress']}/{template.target}")
+            progress_lbl.setStyleSheet("font-size: 11px; color: #888; font-weight: 600;")
+            title_row.addWidget(progress_lbl)
+            text_col.addLayout(title_row)
+
+            reward_food = FOODS.get(template.reward_food)
+            reward_emoji = reward_food.emoji if reward_food else "🎁"
+
+            status_row = QHBoxLayout()
+            status_row.setSpacing(6)
+            reward_lbl = QLabel(f"Ödül: {reward_emoji}×{template.reward_amount}")
+            reward_lbl.setStyleSheet("font-size: 10px; color: #a08080;")
+            status_row.addWidget(reward_lbl)
+            status_lbl = QLabel("")
+            status_lbl.setStyleSheet("font-size: 10px; font-weight: 600; color: #6a9a6a;")
+            status_row.addWidget(status_lbl)
+            status_row.addStretch()
+            text_col.addLayout(status_row)
+
+            rl.addLayout(text_col, 1)
+
+            self._quest_rows_container.addWidget(row)
+            self._quest_widgets[quest["key"]] = {
+                "progress_lbl": progress_lbl,
+                "status_lbl": status_lbl,
+                "title_lbl": title_lbl,
+            }
+
+    def _refresh_quests(self) -> None:
+        """Görev ilerlemelerini, tur etiketini ve butonu güncelle."""
+        quests = self.haven_app.get_daily_quests()
+
+        # Görev listesi değiştiyse (yeni tur, yeni gün) satırları yeniden kur
+        expected_keys = [q["key"] for q in quests if get_template_by_key(q["key"]) is not None]
+        if expected_keys != list(self._quest_widgets.keys()):
+            self._build_quest_rows()
+
+        for quest in quests:
+            template = get_template_by_key(quest["key"])
+            widgets = self._quest_widgets.get(quest["key"])
+            if template is None or widgets is None:
+                continue
+
+            widgets["progress_lbl"].setText(f"{quest['progress']}/{template.target}")
+            if quest["completed"]:
+                widgets["status_lbl"].setText("✅ Tamamlandı!")
+                widgets["title_lbl"].setStyleSheet(
+                    "font-size: 12px; color: #6a9a6a; text-decoration: line-through;"
+                )
+            else:
+                widgets["status_lbl"].setText("")
+                widgets["title_lbl"].setStyleSheet("font-size: 12px; color: #444;")
+
+        info = self.haven_app.get_quest_round_info()
+        self._quest_round_label.setText(f"Tur {info['round']}/{info['max_rounds']}")
+        self._new_quest_btn.setVisible(info["can_start_new"])
+        self._quests_done_label.setVisible(info["all_completed"] and not info["can_start_new"])
+
+    def _on_new_quests_clicked(self) -> None:
+        if self.haven_app.start_next_quest_round():
+            self._build_quest_rows()
+            self._refresh_quests()
 
     # ---------------- olaylar ----------------
 
@@ -334,15 +453,10 @@ class MainTab(QWidget):
         if not added:
             self._daily_status_label.setText("Yarın tekrar gel!")
             return
-        parts = []
-        for food_key, amount in added:
-            parts.append(f"{FOODS[food_key].emoji}×{amount}")
+        parts = [f"{FOODS[k].emoji}×{a}" for k, a in added]
         self._daily_status_label.setText("Aldın: " + ", ".join(parts))
 
     def _on_edit_name(self) -> None:
-        """İsim düzenleme diyaloğu göster."""
-        from PySide6.QtWidgets import QInputDialog
-
         current = self.haven_app.get_display_name()
         default_name = self.haven_app.current_pet.name
         new_name, ok = QInputDialog.getText(
@@ -356,113 +470,15 @@ class MainTab(QWidget):
 
         self.haven_app.set_display_name(new_name)
 
-        # Başlığı hemen güncelle
         display = self.haven_app.get_display_name()
         emoji = self.haven_app.current_pet.emoji
         self._title_label.setText(f"{emoji}  {display}")
 
-    def _build_quest_rows(self) -> None:
-        """Görev satırlarını üret. Görevler değişince yeniden çağrılabilir."""
-        from quests import get_template_by_key
-
-        # Eski satırları temizle
-        while self._quest_rows_container.count():
-            item = self._quest_rows_container.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.deleteLater()
-        self._quest_widgets = {}
-
-        quests = self.haven_app.get_daily_quests()
-        if not quests:
-            empty = QLabel("Görev yok — bugün yeni görevler yakında geliyor.")
-            empty.setStyleSheet("font-size: 11px; color: #999; padding: 4px;")
-            self._quest_rows_container.addWidget(empty)
-            return
-
-        for quest in quests:
-            template = get_template_by_key(quest["key"])
-            if template is None:
-                continue
-
-            row = QFrame()
-            row.setStyleSheet("QFrame { background: transparent; }")
-            rl = QHBoxLayout(row)
-            rl.setContentsMargins(0, 0, 0, 0)
-            rl.setSpacing(8)
-
-            # İkon
-            icon_lbl = QLabel(template.icon)
-            icon_lbl.setStyleSheet("font-size: 18px;")
-            icon_lbl.setFixedWidth(28)
-            rl.addWidget(icon_lbl)
-
-            # Metin sütunu
-            text_col = QVBoxLayout()
-            text_col.setSpacing(2)
-
-            title_row = QHBoxLayout()
-            title_row.setSpacing(6)
-            title_lbl = QLabel(template.title)
-            title_lbl.setStyleSheet("font-size: 12px; color: #444;")
-            title_row.addWidget(title_lbl)
-            title_row.addStretch()
-
-            progress_lbl = QLabel(f"{quest['progress']}/{template.target}")
-            progress_lbl.setStyleSheet("font-size: 11px; color: #888; font-weight: 600;")
-            title_row.addWidget(progress_lbl)
-
-            text_col.addLayout(title_row)
-
-            # Alt satır: ödül bilgisi + durum
-            from inventory import FOODS
-            reward_food = FOODS.get(template.reward_food)
-            reward_emoji = reward_food.emoji if reward_food else "🎁"
-
-            status_row = QHBoxLayout()
-            status_row.setSpacing(6)
-            reward_lbl = QLabel(f"Ödül: {reward_emoji}×{template.reward_amount}")
-            reward_lbl.setStyleSheet("font-size: 10px; color: #a08080;")
-            status_row.addWidget(reward_lbl)
-
-            status_lbl = QLabel("")
-            status_lbl.setStyleSheet("font-size: 10px; font-weight: 600; color: #6a9a6a;")
-            status_row.addWidget(status_lbl)
-            status_row.addStretch()
-
-            text_col.addLayout(status_row)
-            rl.addLayout(text_col, 1)
-
-            self._quest_rows_container.addWidget(row)
-            self._quest_widgets[quest["key"]] = {
-                "progress_lbl": progress_lbl,
-                "status_lbl": status_lbl,
-                "title_lbl": title_lbl,
-            }
-
-    def _refresh_quests(self) -> None:
-        """Görev ilerlemelerini güncelle."""
-        from quests import get_template_by_key
-
-        quests = self.haven_app.get_daily_quests()
-        for quest in quests:
-            template = get_template_by_key(quest["key"])
-            widgets = self._quest_widgets.get(quest["key"])
-            if template is None or widgets is None:
-                continue
-
-            widgets["progress_lbl"].setText(f"{quest['progress']}/{template.target}")
-
-            if quest["completed"]:
-                widgets["status_lbl"].setText("✅ Tamamlandı!")
-                widgets["title_lbl"].setStyleSheet("font-size: 12px; color: #6a9a6a; text-decoration: line-through;")
-            else:
-                widgets["status_lbl"].setText("")
-                widgets["title_lbl"].setStyleSheet("font-size: 12px; color: #444;")
+    # ---------------- periyodik yenileme ----------------
 
     def _refresh_status(self) -> None:
-        # Görev ilerlemelerini güncelle
         self._refresh_quests()
+
         animator = self.haven_app.animator
         window = self.haven_app.window
         inventory = self.haven_app.inventory
@@ -488,42 +504,36 @@ class MainTab(QWidget):
         self._hunger_percent_label.setText(f"{int(hunger)}%")
         mood = animator.get_hunger_mood()
         mood_labels = {
-            "tok":     ("😊 Tok",     "#8BC34A"),
-            "normal":  ("🙂 Normal",  "#FFC107"),
-            "aç":      ("😐 Aç",       "#FF9800"),
-            "çok_aç": ("😟 Çok aç",   "#F44336"),
+            "tok":    ("😊 Tok",    "#8BC34A"),
+            "normal": ("🙂 Normal", "#FFC107"),
+            "aç":     ("😐 Aç",     "#FF9800"),
+            "çok_aç": ("😟 Çok aç", "#F44336"),
         }
         label_text, bar_color = mood_labels.get(mood, ("—", "#8BC34A"))
         self._hunger_mood_label.setText(f"Ruh hali: {label_text}")
         self._hunger_bar.setStyleSheet(self._hunger_bar_style(bar_color))
 
-        # Yem butonları (cooldown + envanter var mı)
+        # Yem butonları: bekleme süresi + envanterde var mı
         can_feed_now = animator.can_feed()
         for food_key, btn in self._feed_buttons.items():
             has_stock = inventory is not None and inventory.get(food_key) > 0
             btn.setEnabled(can_feed_now and has_stock)
 
-        # Cooldown süre göstergesi
-        if not can_feed_now:
-            elapsed = time.time() - animator.get_last_fed_wall_ts()
-            remaining = int((animator.HUNGER_FEED_COOLDOWN_MS / 1000) - elapsed)
-            if remaining > 0:
-                # Cooldown yazısı — mevcut "verildi" yazısını 2 sn sonra geçersiz kılar
-                current_text = self._feed_status_label.text()
-                if current_text.startswith(("🥕", "🍓", "🍎", "🌸")) and elapsed < 2:
-                    pass  # ilk 2 sn "verildi!" görünsün
-                else:
-                    self._feed_status_label.setText(f"⏳ Sonraki yem: {remaining}s")
-        else:
-            # Cooldown bitti, geriye kalan sayaç metnini temizle
+        if can_feed_now:
             if self._feed_status_label.text().startswith("⏳"):
                 self._feed_status_label.setText("")
+        else:
+            cooldown_total = animator.HUNGER_FEED_COOLDOWN_MS / 1000
+            elapsed = time.time() - animator.get_last_fed_wall_ts()
+            remaining = max(1, math.ceil(cooldown_total - elapsed))
+            just_fed = self._feed_status_label.text().endswith("verildi!") and elapsed < 2
+            if not just_fed:
+                self._feed_status_label.setText(f"⏳ Sonraki yem: {remaining}s")
 
         # Envanter sayıları
         if inventory is not None:
             for food_key, lbl in self._count_labels.items():
-                food = FOODS[food_key]
-                lbl.setText(f"{food.emoji} {inventory.get(food_key)}")
+                lbl.setText(f"{FOODS[food_key].emoji} {inventory.get(food_key)}")
 
         # Günlük ödül durumu
         state = self.haven_app.user_settings.settings.get_or_create_pet_state(
@@ -535,7 +545,7 @@ class MainTab(QWidget):
                 self._daily_status_label.setText("Hazır! 🎁")
         else:
             self._daily_btn.setEnabled(False)
-            remaining = seconds_until_next_daily(state.last_daily_reward_ts)
-            hours = remaining // 3600
-            minutes = (remaining % 3600) // 60
+            remaining_daily = seconds_until_next_daily(state.last_daily_reward_ts)
+            hours = remaining_daily // 3600
+            minutes = (remaining_daily % 3600) // 60
             self._daily_status_label.setText(f"Sonraki: {hours}s {minutes}dk")
