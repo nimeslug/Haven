@@ -307,7 +307,7 @@ class MainTab(QWidget):
         elif action == "happy_jump":
             animator.trigger_behavior("happy_jump")
         elif action == "toggle_sleep":
-            animator.toggle_sleep()
+            self.haven_app.toggle_sleep()
         elif action == "bubble_wave":
             window.show_bubble("👋", duration_ms=2000)
         elif action in animator.pet.behaviors:
@@ -318,14 +318,12 @@ class MainTab(QWidget):
         inventory = self.haven_app.inventory
         if inventory is None:
             return
-        # Envanterde var mı?
         if inventory.get(food_key) <= 0:
             self._feed_status_label.setText(f"{FOODS[food_key].display_name} yok! Günlük ödül al 🎁")
             return
         if not animator.can_feed():
             self._feed_status_label.setText("Henüz aç değil, biraz bekle")
             return
-        # Envanterden düş + yemi ver
         inventory.consume(food_key)
         animator.feed(food_key)
         self.haven_app.on_pet_fed(food_key)
