@@ -1,16 +1,15 @@
 """
 user_settings.py
 ----------------
-Kullanıcı kalıcı ayarları: pet durumu (açlık, envanter) + kullanıcı tercihleri.
+Kullanıcı kalıcı ayarları: pet durumu (açlık, envanter, seri, görevler) + kullanıcı tercihleri.
 """
 from __future__ import annotations
 
 import json
 import time
-from dataclasses import dataclass, asdict, field
+from dataclasses import dataclass, asdict, field, fields
 from pathlib import Path
-from typing import Dict, Optional
-from typing import Dict, Optional, List
+from typing import Dict, List, Optional
 
 
 @dataclass
@@ -23,34 +22,29 @@ class PetState:
         "carrot": 5, "strawberry": 3, "apple": 2, "daisy": 1
     })
     last_daily_reward_ts: float = 0.0
-    streak_count: int = 0                     # kaç gündür üst üste giriyor
-    max_streak_count: int = 0   
-    daily_quests: List[dict] = field(default_factory=list)  # o günkü aktif görevler
-    quests_generated_date: str = ""                          # görevlerin üretildiği gün (YYYY-MM-DD)              # en yüksek streak (istatistik için)
     custom_name: str = ""
+    streak_count: int = 0
+    max_streak_count: int = 0
+    daily_quests: List[dict] = field(default_factory=list)
+    quests_generated_date: str = ""
+    quest_round: int = 1                                   # bugün kaçıncı görev turunda
+    quests_used_keys: List[str] = field(default_factory=list)  # bugün çıkmış görev anahtarları
 
 
 @dataclass
 class UserPreferences:
-    """Kullanıcının ayarladığı tercihler. None = default'ı kullan.
-
-    Her alan Optional — kullanıcı slider'a dokunmadıysa None kalır,
-    böylece pet.json'daki değer geçerli olur.
-    """
-    # Boyut
-    display_size: Optional[int] = None                # px
-    # Yürüme
-    walk_probability: Optional[float] = None          # 0.0 - 1.0
-    # Uyku
-    sleep_idle_timeout_ms: Optional[int] = None       # ms
-    # Baloncuk
-    bubble_min_interval_ms: Optional[int] = None      # ms
-    bubble_max_interval_ms: Optional[int] = None      # ms
-    # Açlık
-    hunger_decay_per_min: Optional[float] = None      # puan/dk
-    # Etkileşim (bool toggle)
+    """Kullanıcının ayarladığı tercihler. None = pet.json'daki default geçerli."""
+    display_size: Optional[int] = None
+    walk_probability: Optional[float] = None
+    sleep_idle_timeout_ms: Optional[int] = None
+    bubble_min_interval_ms: Optional[int] = None
+    bubble_max_interval_ms: Optional[int] = None
+    hunger_decay_per_min: Optional[float] = None
     cursor_tracking_enabled: Optional[bool] = None
     flee_enabled: Optional[bool] = None
+    opacity: Optional[float] = None
+    startup_position: Optional[str] = None
+    autostart_enabled: Optional[bool] = None
 
 
 @dataclass
@@ -60,14 +54,14 @@ class UserSettings:
 
     def get_or_create_pet_state(self, folder_name: str) -> PetState:
         if folder_name not in self.pet_states:
-            self.pet_states[folder_name] = PetState(
-                hunger=80.0,
-                last_saved_ts=time.time(),
-                last_fed_ts=0.0,
-                inventory={"carrot": 8, "strawberry": 4, "apple": 2, "daisy": 3},
-                last_daily_reward_ts=0.0,
-            )
+            self.pet_states[folder_name] = PetState(last_saved_ts=time.time())
         return self.pet_states[folder_name]
+
+
+def _only_known_fields(cls, data: dict) -> dict:
+    """JSON'daki bilinmeyen anahtarları at: eski/yeni dosya yüzünden yükleme patlamasın."""
+    known = {f.name for f in fields(cls)}
+    return {k: v for k, v in data.items() if k in known}
 
 
 class UserSettingsStore:
@@ -82,23 +76,13 @@ class UserSettingsStore:
             with open(self.path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-            # Pet states
-            pet_states_data = data.get("pet_states", {})
-            pet_states = {}
-            for name, state in pet_states_data.items():
-                state.setdefault("inventory", {"carrot": 3, "apple": 0})
-                state.setdefault("last_daily_reward_ts", 0.0)
-                state.setdefault("custom_name", "")
-                state.setdefault("streak_count", 0)
-                state.setdefault("max_streak_count", 0)
-                state.setdefault("daily_quests", [])
-                state.setdefault("quests_generated_date", "")
-                pet_states[name] = PetState(**state)
-
-            # Preferences
-            prefs_data = data.get("preferences", {})
-            preferences = UserPreferences(**prefs_data)
-
+            pet_states = {
+                name: PetState(**_only_known_fields(PetState, state))
+                for name, state in data.get("pet_states", {}).items()
+            }
+            preferences = UserPreferences(
+                **_only_known_fields(UserPreferences, data.get("preferences", {}))
+            )
             return UserSettings(pet_states=pet_states, preferences=preferences)
         except Exception as e:
             print(f"UYARI: user_settings.json okunamadı: {e}")
