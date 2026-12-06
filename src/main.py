@@ -54,7 +54,7 @@ class HavenApp:
         # Günlük görevleri yenile (yeni gün geldiyse)
         self._refresh_daily_quests_if_needed()
 
-        # Sinyaller: animator → pencere
+        # Sinyaller: animator → pencere / uygulama
         self.animator.frame_changed.connect(self.window.set_pixmap)
         self.animator.offset_changed.connect(self.window.set_y_offset)
         self.animator.position_delta.connect(self.window.move_by)
@@ -95,6 +95,21 @@ class HavenApp:
         if state.custom_name.strip():
             return state.custom_name.strip()
         return self.current_pet.name
+
+    def set_display_name(self, new_name: str) -> None:
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        new_name = new_name.strip()
+        if not new_name or new_name == self.current_pet.name:
+            state.custom_name = ""
+        else:
+            state.custom_name = new_name
+        self.user_settings.save()
+        display = self.get_display_name()
+        self.tray.setToolTip(f"Haven - {display}")
+        if self._panel is not None:
+            self._panel.setWindowTitle(f"Haven — {display}")
 
     def _apply_preferences_to_pet(self) -> None:
         prefs = self.user_settings.settings.preferences
@@ -157,21 +172,6 @@ class HavenApp:
 
         self.user_settings.save()
 
-    def set_display_name(self, new_name: str) -> None:
-        state = self.user_settings.settings.get_or_create_pet_state(
-            self.current_pet.folder_name
-        )
-        new_name = new_name.strip()
-        if not new_name or new_name == self.current_pet.name:
-            state.custom_name = ""
-        else:
-            state.custom_name = new_name
-        self.user_settings.save()
-        display = self.get_display_name()
-        self.tray.setToolTip(f"Haven - {display}")
-        if self._panel is not None:
-            self._panel.setWindowTitle(f"Haven — {display}")
-
     # ---------------- system tray ----------------
 
     def _setup_tray(self) -> None:
@@ -203,7 +203,7 @@ class HavenApp:
             sleep_action = QAction("🌞  Uyandır", menu)
         else:
             sleep_action = QAction("💤  Uyut", menu)
-        sleep_action.triggered.connect(self._toggle_sleep_and_refresh_tray)
+        sleep_action.triggered.connect(self.toggle_sleep)
         menu.addAction(sleep_action)
 
         menu.addSeparator()
@@ -244,8 +244,10 @@ class HavenApp:
         else:
             self.window.show()
 
-    def _toggle_sleep_and_refresh_tray(self) -> None:
+    def toggle_sleep(self) -> None:
+        """Kullanıcı uyut/uyandır dedi (tray, sağ tık menüsü, panel). Görev olayı da kaydedilir."""
         self.animator.toggle_sleep()
+        self._record_quest_event("sleep_toggle")
         self._refresh_tray_menu()
 
     # ---------------- state persist ----------------
@@ -273,49 +275,30 @@ class HavenApp:
         state.last_saved_ts = time.time()
         self.user_settings.save()
 
-    # ---------------- envanter ödülleri ----------------
-
-    def _on_happy_jump(self) -> None:
-        """Pamuk mutlu olduğunda envantere havuç düşme şansı."""
-        if self.inventory is None:
-            return
-        if try_happy_jump_reward(self.inventory):
-            self.window.show_bubble("🥕", duration_ms=1800)
-
-    def _on_walk_ended(self) -> None:
-        """Yürüme bittiğinde rastgele havuç bulma şansı."""
-        if self.inventory is None:
-            return
-        if try_random_find(self.inventory, WALK_END_CARROT_CHANCE):
-            self.window.show_bubble("🥕", duration_ms=2000)
-
-    def _on_behavior_ended(self, behavior_name: str) -> None:
-        """Belirli davranışların sonunda rastgele havuç veya çiçek bulma şansı."""
-        if self.inventory is None:
-            return
-        if behavior_name == "look_around":
-            # Önce papatya şansı (nadir), sonra havuç şansı
-            from inventory import try_look_around_daisy
-            if try_look_around_daisy(self.inventory):
-                self.window.show_bubble("🌸", duration_ms=2500)
-            elif try_random_find(self.inventory, LOOK_AROUND_CARROT_CHANCE):
-                self.window.show_bubble("🥕", duration_ms=2000)
+    # ---------------- görevler ----------------
 
     def _refresh_daily_quests_if_needed(self) -> None:
-        """Yeni gün geldiyse görevleri yenile."""
+        """Yeni gün geldiyse (ya da hiç görev yoksa) görevleri yenile."""
         from quests import should_regenerate_quests, generate_daily_quests, today_str
 
         state = self.user_settings.settings.get_or_create_pet_state(
             self.current_pet.folder_name
         )
-        if should_regenerate_quests(state.quests_generated_date):
+        if should_regenerate_quests(state.quests_generated_date) or not state.daily_quests:
             state.daily_quests = generate_daily_quests(count=3)
             state.quests_generated_date = today_str()
             self.user_settings.save()
 
+    def get_daily_quests(self) -> list:
+        """Panelin kullanacağı: aktif görevler."""
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        return state.daily_quests
+
     def _record_quest_event(self, event_type: str, food_key: Optional[str] = None) -> None:
-        """Bir olay meydana geldiğinde aktif görevlerin ilerlemesini güncelle.
-        Tamamlanan görevleri otomatik olarak ödüllendir."""
+        """Bir olay olduğunda aktif görevlerin ilerlemesini güncelle,
+        tamamlananları ödüllendir."""
         from quests import record_event, get_template_by_key
 
         state = self.user_settings.settings.get_or_create_pet_state(
@@ -326,34 +309,56 @@ class HavenApp:
 
         newly_completed = record_event(state.daily_quests, event_type, food_key)
 
-        # Yeni tamamlanan görevler için ödül ver
         for quest in newly_completed:
             template = get_template_by_key(quest["key"])
             if template is None:
                 continue
-            # Envantere ödül ekle
             if self.inventory is not None:
                 self.inventory.add(template.reward_food, template.reward_amount)
             quest["claimed"] = True
-            # Görsel geri bildirim
             self.window.show_bubble("🎉", duration_ms=2500)
 
-        # Değişiklikleri kaydet
-        if newly_completed:
-            self.user_settings.save()
+        # İlerleme değiştiyse (tamamlanmasa bile) kaydet
+        self.user_settings.save()
 
     def on_pet_fed(self, food_key: str) -> None:
-        """Panel'den çağrılır: bir yem verildi."""
+        """Panelden çağrılır: bir yem verildi."""
         self._record_quest_event("feed", food_key=food_key)
-        # 'different_food' görevi için de kaydet
         self._record_quest_event("different_food", food_key=food_key)
 
-    def get_daily_quests(self) -> list:
-        """Panel'in kullanacağı: aktif görevler."""
-        state = self.user_settings.settings.get_or_create_pet_state(
-            self.current_pet.folder_name
-        )
-        return state.daily_quests
+    # ---------------- envanter ödülleri ----------------
+
+    def _on_happy_jump(self) -> None:
+        """Pamuk'a tıklandı / mutlu zıplama."""
+        self._record_quest_event("click")
+        if self.inventory is None:
+            return
+        if try_happy_jump_reward(self.inventory):
+            self.window.show_bubble("🥕", duration_ms=1800)
+
+    def _on_walk_ended(self) -> None:
+        """Yürüme bitti."""
+        self._record_quest_event("walk_end")
+        if self.inventory is None:
+            return
+        if try_random_find(self.inventory, WALK_END_CARROT_CHANCE):
+            self.window.show_bubble("🥕", duration_ms=2000)
+
+    def _on_behavior_ended(self, behavior_name: str) -> None:
+        """Bir davranış (look_around, yawn...) bitti."""
+        if behavior_name == "look_around":
+            self._record_quest_event("look_around")
+        elif behavior_name == "yawn":
+            self._record_quest_event("behavior_yawn")
+
+        if self.inventory is None:
+            return
+        if behavior_name == "look_around":
+            from inventory import try_look_around_daisy
+            if try_look_around_daisy(self.inventory):
+                self.window.show_bubble("🌸", duration_ms=2500)
+            elif try_random_find(self.inventory, LOOK_AROUND_CARROT_CHANCE):
+                self.window.show_bubble("🥕", duration_ms=2000)
 
     def claim_daily_reward_if_possible(self) -> List[Tuple[str, int]]:
         """Günlük ödülü + streak bonusunu envantere ekle."""
@@ -377,13 +382,14 @@ class HavenApp:
 
         added = claim_daily_reward(self.inventory)
 
-        streak_bonuses = calculate_streak_bonus(new_streak)
-        for food_key, amount in streak_bonuses:
+        for food_key, amount in calculate_streak_bonus(new_streak):
             self.inventory.add(food_key, amount)
             added.append((food_key, amount))
 
         state.last_daily_reward_ts = time.time()
         self.user_settings.save()
+
+        self._record_quest_event("daily_claim")
         return added
 
     # ---------------- panel ----------------
@@ -444,7 +450,7 @@ class HavenApp:
             sleep_action = QAction("🌞 Uyandır", menu)
         else:
             sleep_action = QAction("💤 Uyut", menu)
-        sleep_action.triggered.connect(self._toggle_sleep_and_refresh_tray)
+        sleep_action.triggered.connect(self.toggle_sleep)
         menu.addAction(sleep_action)
 
         menu.addSeparator()
@@ -481,6 +487,7 @@ class HavenApp:
         self.window.resize(new_pet.display_size, new_pet.display_size)
         self.animator.switch_pet(new_pet)
         self._restore_pet_state()
+        self._refresh_daily_quests_if_needed()
         icon_path = self.current_pet_icon_path()
         if icon_path:
             self.tray.setIcon(QIcon(str(icon_path)))
