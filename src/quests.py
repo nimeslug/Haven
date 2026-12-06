@@ -1,125 +1,47 @@
 """
 quests.py
 ---------
-Günlük görev sistemi — görev üretme, takip, tamamlama.
+Günlük görev sistemi: görev üretme, takip, tamamlama, tur mantığı.
 """
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from datetime import date
-from typing import List, Dict, Optional
+from typing import Iterable, List, Optional
+
+
+MAX_ROUNDS_PER_DAY = 2   # günde en fazla kaç görev turu (tur başına 3 görev)
 
 
 @dataclass
 class QuestTemplate:
-    """Bir görev şablonu — havuzdan seçilir, günlük görev üretmek için kullanılır."""
-    key: str                    # "feed_3_times"
-    title: str                  # "3 kere yem ver"
-    target: int                 # 3 (hedef sayı)
-    reward_food: str            # "carrot", "apple", vs.
-    reward_amount: int          # 2 (kaç tane ödül)
-    event_type: str             # "feed", "click", "look_around", "walk_end", "sleep_toggle", "different_food", "daily_claim"
-    icon: str                   # emoji
+    """Bir görev şablonu: havuzdan seçilir, günlük görev üretmek için kullanılır."""
+    key: str
+    title: str
+    target: int
+    reward_food: str
+    reward_amount: int
+    event_type: str   # "feed", "click", "look_around", "walk_end", "sleep_toggle",
+                      # "different_food", "daily_claim", "behavior_yawn"
+    icon: str
 
 
-# Görev havuzu — buradan rastgele 3 tanesi seçilir
 QUEST_POOL: List[QuestTemplate] = [
-    QuestTemplate(
-        key="feed_3_times",
-        title="Pamuk'a 3 kere yem ver",
-        target=3,
-        reward_food="carrot",
-        reward_amount=3,
-        event_type="feed",
-        icon="🍽️",
-    ),
-    QuestTemplate(
-        key="feed_5_times",
-        title="Pamuk'a 5 kere yem ver",
-        target=5,
-        reward_food="carrot",
-        reward_amount=5,
-        event_type="feed",
-        icon="🥄",
-    ),
-    QuestTemplate(
-        key="pet_5_times",
-        title="Pamuk'u 5 kere okşa (tıkla)",
-        target=5,
-        reward_food="carrot",
-        reward_amount=2,
-        event_type="click",
-        icon="❤️",
-    ),
-    QuestTemplate(
-        key="pet_10_times",
-        title="Pamuk'u 10 kere okşa",
-        target=10,
-        reward_food="strawberry",
-        reward_amount=2,
-        event_type="click",
-        icon="💗",
-    ),
-    QuestTemplate(
-        key="look_around_3",
-        title="Pamuk'a 3 kere 'etrafa bak' komutunu ver",
-        target=3,
-        reward_food="strawberry",
-        reward_amount=1,
-        event_type="look_around",
-        icon="👀",
-    ),
-    QuestTemplate(
-        key="walk_5",
-        title="5 kere yürümesini bekle",
-        target=5,
-        reward_food="carrot",
-        reward_amount=3,
-        event_type="walk_end",
-        icon="🚶",
-    ),
-    QuestTemplate(
-        key="sleep_toggle_2",
-        title="Pamuk'u 2 kere uyut ve uyandır",
-        target=2,
-        reward_food="strawberry",
-        reward_amount=1,
-        event_type="sleep_toggle",
-        icon="💤",
-    ),
-    QuestTemplate(
-        key="different_foods_3",
-        title="3 farklı yem türü ver",
-        target=3,
-        reward_food="apple",
-        reward_amount=1,
-        event_type="different_food",
-        icon="🌈",
-    ),
-    QuestTemplate(
-        key="daily_claim",
-        title="Günlük yem sepetini al",
-        target=1,
-        reward_food="strawberry",
-        reward_amount=2,
-        event_type="daily_claim",
-        icon="🎁",
-    ),
-    QuestTemplate(
-        key="yawn_2",
-        title="Pamuk 2 kere esnesin",
-        target=2,
-        reward_food="daisy",
-        reward_amount=1,
-        event_type="behavior_yawn",
-        icon="😴",
-    ),
+    QuestTemplate("feed_3_times", "Pamuk'a 3 kere yem ver", 3, "carrot", 3, "feed", "🍽️"),
+    QuestTemplate("feed_5_times", "Pamuk'a 5 kere yem ver", 5, "carrot", 5, "feed", "🥄"),
+    QuestTemplate("pet_5_times", "Pamuk'u 5 kere okşa (tıkla)", 5, "carrot", 2, "click", "❤️"),
+    QuestTemplate("pet_10_times", "Pamuk'u 10 kere okşa", 10, "strawberry", 2, "click", "💗"),
+    QuestTemplate("look_around_3", "Pamuk'a 3 kere 'etrafa bak' komutunu ver", 3, "strawberry", 1, "look_around", "👀"),
+    QuestTemplate("walk_5", "5 kere yürümesini bekle", 5, "carrot", 3, "walk_end", "🚶"),
+    QuestTemplate("sleep_toggle_2", "Pamuk'u 2 kere uyut ve uyandır", 2, "strawberry", 1, "sleep_toggle", "💤"),
+    QuestTemplate("different_foods_3", "3 farklı yem türü ver", 3, "apple", 1, "different_food", "🌈"),
+    QuestTemplate("daily_claim", "Günlük yem sepetini al", 1, "strawberry", 2, "daily_claim", "🎁"),
+    QuestTemplate("yawn_2", "Pamuk 2 kere esnesin", 2, "daisy", 1, "behavior_yawn", "😴"),
 ]
 
 
 def get_template_by_key(key: str) -> Optional[QuestTemplate]:
-    """Anahtardan şablonu bul."""
     for t in QUEST_POOL:
         if t.key == key:
             return t
@@ -127,33 +49,50 @@ def get_template_by_key(key: str) -> Optional[QuestTemplate]:
 
 
 def today_str() -> str:
-    """Bugünün tarihi YYYY-MM-DD formatında."""
     return date.today().isoformat()
 
 
 def should_regenerate_quests(last_generated_date: str) -> bool:
-    """Görevleri yeniden üretmeli miyiz? (Yeni gün geldiyse)"""
+    """Yeni gün geldiyse True."""
     return last_generated_date != today_str()
 
 
-def generate_daily_quests(count: int = 3) -> List[dict]:
-    """Havuzdan rastgele N tane görev seç, ilerlemeleri sıfırla."""
-    templates = random.sample(QUEST_POOL, min(count, len(QUEST_POOL)))
-    quests = []
-    for t in templates:
-        quests.append({
+def generate_daily_quests(count: int = 3, exclude_keys: Optional[Iterable[str]] = None) -> List[dict]:
+    """Havuzdan rastgele görev seç. exclude_keys'teki görevler seçilmez
+    (aynı gün aynı görev tekrar gelmesin diye). Havuzda yeterli görev kalmadıysa
+    kalanı kadar üretir."""
+    excluded = set(exclude_keys or [])
+    available = [t for t in QUEST_POOL if t.key not in excluded]
+    templates = random.sample(available, min(count, len(available)))
+    return [
+        {
             "key": t.key,
             "progress": 0,
             "completed": False,
-            "claimed": False,           # ödül alındı mı
-            "different_foods_seen": [], # sadece "different_food" tipi için
-        })
-    return quests
+            "claimed": False,
+            "different_foods_seen": [],
+        }
+        for t in templates
+    ]
+
+
+def quest_keys(quests: List[dict]) -> List[str]:
+    return [q["key"] for q in quests]
+
+
+def all_quests_completed(quests: List[dict]) -> bool:
+    """Liste boş değilse ve hepsi tamamlandıysa True."""
+    return bool(quests) and all(q["completed"] for q in quests)
+
+
+def can_start_new_round(current_round: int) -> bool:
+    """Bugün yeni bir tur daha alınabilir mi?"""
+    return current_round < MAX_ROUNDS_PER_DAY
 
 
 def record_event(quests: List[dict], event_type: str, food_key: Optional[str] = None) -> List[dict]:
-    """Bir olay gerçekleştiğinde ilgili görevlerin ilerlemesini artır.
-    Tamamlanan görevlerin listesini döner (henüz claim edilmemişler)."""
+    """Bir olay olduğunda ilgili görevlerin ilerlemesini artır.
+    Bu çağrıda yeni tamamlanan görevleri döner."""
     newly_completed = []
 
     for q in quests:
@@ -163,16 +102,15 @@ def record_event(quests: List[dict], event_type: str, food_key: Optional[str] = 
         if template is None:
             continue
 
-        # Özel durum: farklı yem türleri sayacı
-        if template.event_type == "different_food" and event_type == "feed":
-            if food_key and food_key not in q["different_foods_seen"]:
+        if template.event_type == "different_food":
+            # Sadece "feed" olayında ve daha önce verilmemiş bir yem türüyse ilerler
+            if event_type == "feed" and food_key and food_key not in q["different_foods_seen"]:
                 q["different_foods_seen"].append(food_key)
-                q["progress"] = len(q["different_foods_seen"])
+                q["progress"] = min(len(q["different_foods_seen"]), template.target)
         elif template.event_type == event_type:
             q["progress"] = min(q["progress"] + 1, template.target)
 
-        # Tamamlandı mı?
-        if not q["completed"] and q["progress"] >= template.target:
+        if q["progress"] >= template.target:
             q["completed"] = True
             newly_completed.append(q)
 
@@ -180,5 +118,4 @@ def record_event(quests: List[dict], event_type: str, food_key: Optional[str] = 
 
 
 def get_all_completed_unclaimed(quests: List[dict]) -> List[dict]:
-    """Tamamlanmış ama henüz ödülü alınmamış görevleri döner."""
     return [q for q in quests if q["completed"] and not q["claimed"]]
