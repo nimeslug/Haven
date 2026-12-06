@@ -23,6 +23,11 @@ from inventory import (
     Inventory, can_claim_daily_reward, claim_daily_reward, try_happy_jump_reward,
     try_random_find, WALK_END_CARROT_CHANCE, LOOK_AROUND_CARROT_CHANCE,
 )
+from quests import (
+    should_regenerate_quests, generate_daily_quests, today_str, record_event,
+    get_template_by_key, quest_keys, all_quests_completed, can_start_new_round,
+    MAX_ROUNDS_PER_DAY,
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -278,16 +283,22 @@ class HavenApp:
     # ---------------- görevler ----------------
 
     def _refresh_daily_quests_if_needed(self) -> None:
-        """Yeni gün geldiyse (ya da hiç görev yoksa) görevleri yenile."""
-        from quests import should_regenerate_quests, generate_daily_quests, today_str
-
+        """Yeni gün geldiyse (ya da hiç görev yoksa) 1. tur görevlerini üret.
+        Aynı günün kayıtlarında, bugün çıkmış görevleri 'kullanılmış' olarak işaretle."""
         state = self.user_settings.settings.get_or_create_pet_state(
             self.current_pet.folder_name
         )
         if should_regenerate_quests(state.quests_generated_date) or not state.daily_quests:
             state.daily_quests = generate_daily_quests(count=3)
             state.quests_generated_date = today_str()
-            self.user_settings.save()
+            state.quest_round = 1
+            state.quests_used_keys = quest_keys(state.daily_quests)
+        else:
+            # Bu alanlar eklenmeden önce üretilmiş görevler için eksik anahtarları tamamla
+            for key in quest_keys(state.daily_quests):
+                if key not in state.quests_used_keys:
+                    state.quests_used_keys.append(key)
+        self.user_settings.save()
 
     def get_daily_quests(self) -> list:
         """Panelin kullanacağı: aktif görevler."""
@@ -296,11 +307,46 @@ class HavenApp:
         )
         return state.daily_quests
 
+    def get_quest_round_info(self) -> dict:
+        """Panelin kullanacağı: tur durumu.
+        round / max_rounds: kaçıncı tur / günlük üst sınır
+        all_completed: mevcut turun görevleri bitti mi
+        can_start_new: şimdi 'Yeni görev al' denebilir mi"""
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        done = all_quests_completed(state.daily_quests)
+        return {
+            "round": state.quest_round,
+            "max_rounds": MAX_ROUNDS_PER_DAY,
+            "all_completed": done,
+            "can_start_new": done and can_start_new_round(state.quest_round),
+        }
+
+    def start_next_quest_round(self) -> bool:
+        """Mevcut tur bittiyse ve günlük sınır dolmadıysa yeni 3 görev üret.
+        Bugün çıkmış görevler tekrar seçilmez. Başarılıysa True."""
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        if not all_quests_completed(state.daily_quests):
+            return False
+        if not can_start_new_round(state.quest_round):
+            return False
+
+        new_quests = generate_daily_quests(count=3, exclude_keys=state.quests_used_keys)
+        if not new_quests:
+            return False
+
+        state.daily_quests = new_quests
+        state.quest_round += 1
+        state.quests_used_keys.extend(quest_keys(new_quests))
+        self.user_settings.save()
+        return True
+
     def _record_quest_event(self, event_type: str, food_key: Optional[str] = None) -> None:
         """Bir olay olduğunda aktif görevlerin ilerlemesini güncelle,
         tamamlananları ödüllendir."""
-        from quests import record_event, get_template_by_key
-
         state = self.user_settings.settings.get_or_create_pet_state(
             self.current_pet.folder_name
         )
