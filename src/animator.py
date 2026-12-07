@@ -393,12 +393,14 @@ class Animator(QObject):
         if b is None:
             return
         if self._current_frame_index >= len(b.frames):
-            behavior_name = b.name  # sinyali yaymadan önce yakala
+            behavior_name = b.name
             self._current_behavior = None
             self._emit_current_frame(self.pet.idle_pixmap)
             self.behavior_ended.emit(behavior_name)
             self._schedule_next_idle_event()
             return
+        self._emit_current_frame(b.frames[self._current_frame_index])
+        self._frame_timer.start(b.frame_duration_ms)
 
     def _next_frame(self) -> None:
         self._current_frame_index += 1
