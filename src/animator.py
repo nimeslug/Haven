@@ -37,6 +37,8 @@ class Animator(QObject):
     HUNGER_FEED_COOLDOWN_MS: int = 5000  # 15 sn — sadece spam koruması
     HUNGER_MAX: float = 100.0
     HUNGER_MIN: float = 0.0
+    HUNGER_CRITICAL: float = 20.0
+    OFFLINE_HUNGER_FLOOR: float = 48.0    # uygulama kapalıyken açlık bunun altına inmez
 
     # Açlık baloncuğu aralıkları
     HUNGRY_BUBBLE_INTERVAL_MS: int = 45000        # aç (20-40) — 45 sn'de bir 🥕
@@ -513,8 +515,11 @@ class Animator(QObject):
         return "çok_aç"
 
     def apply_offline_hunger_decay(self, elapsed_seconds: float) -> None:
-        """Uygulama kapalıyken geçen süreye göre açlık düşür."""
+        """Uygulama kapalıyken geçen süreye göre açlık düşür.
+        Düşüş OFFLINE_HUNGER_FLOOR'un altına inmez. Kapatırken açlık zaten
+        tabanın altındaysa o değerde kalır (yükselmez, daha da düşmez)."""
         if elapsed_seconds <= 0:
             return
         decay = (elapsed_seconds / 60.0) * self.HUNGER_DECAY_PER_MIN
-        self._hunger = max(self.HUNGER_MIN, self._hunger - decay)
+        floor = min(self._hunger, self.OFFLINE_HUNGER_FLOOR)
+        self._hunger = max(floor, self._hunger - decay)
