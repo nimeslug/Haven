@@ -8,7 +8,7 @@ from __future__ import annotations
 import random
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 
 DAY_SECONDS = 24 * 60 * 60
@@ -25,7 +25,6 @@ class FoodItem:
     rarity_label: str
 
 
-# Yem kataloğu
 FOODS: Dict[str, FoodItem] = {
     "carrot": FoodItem(
         key="carrot",
@@ -66,16 +65,26 @@ FOODS: Dict[str, FoodItem] = {
 }
 
 
-# Günlük ödül dağılımı — bereketli sürüm
+# Günlük ödül dağılımı
 DAILY_REWARD_CARROTS = 6
 DAILY_REWARD_STRAWBERRIES = 2
 DAILY_REWARD_APPLE_CHANCE = 0.6
 DAILY_REWARD_DAISY_CHANCE = 0.25
-HAPPY_JUMP_CARROT_CHANCE = 0.2
-# Rastgele bulma şansları (Pamuk kendi kendine yem bulur)
-WALK_END_CARROT_CHANCE = 0.20      # yürümenin sonunda %20
-LOOK_AROUND_CARROT_CHANCE = 0.30   # look_around davranışı sonunda %30
-LOOK_AROUND_DAISY_CHANCE = 0.05     # look_around sırasında %5 şansla papatya
+
+# Bir şey BULMA şansları (adlar eski kodla uyumlu kalsın diye 'CARROT' geçiyor,
+# ama bulunan yem artık RANDOM_FIND_WEIGHTS'e göre seçiliyor)
+HAPPY_JUMP_CARROT_CHANCE = 0.20     # Pamuk'a tıklayınca
+WALK_END_CARROT_CHANCE = 0.20       # yürüme bitince
+LOOK_AROUND_CARROT_CHANCE = 0.30    # etrafa bakınca
+LOOK_AROUND_DAISY_CHANCE = 0.05     # etrafa bakınca ekstra papatya şansı
+
+# Bir şey bulunduğunda NE bulunacağının ağırlıkları (toplamın 100 olması şart değil)
+RANDOM_FIND_WEIGHTS: Dict[str, int] = {
+    "carrot": 55,
+    "strawberry": 28,
+    "apple": 14,
+    "daisy": 3,
+}
 
 
 class Inventory:
@@ -104,6 +113,8 @@ class Inventory:
         return sum(self._data.values())
 
 
+# ---------------- günlük ödül ----------------
+
 def can_claim_daily_reward(last_claim_ts: float) -> bool:
     return (time.time() - last_claim_ts) >= DAY_SECONDS
 
@@ -114,23 +125,19 @@ def seconds_until_next_daily(last_claim_ts: float) -> int:
 
 
 def claim_daily_reward(inventory: Inventory) -> List[Tuple[str, int]]:
-    """Günlük ödülü envanter'e ekle."""
+    """Günlük ödülü envantere ekle."""
     added = []
 
-    # Havuç (garanti)
     inventory.add("carrot", DAILY_REWARD_CARROTS)
     added.append(("carrot", DAILY_REWARD_CARROTS))
 
-    # Çilek (garanti)
     inventory.add("strawberry", DAILY_REWARD_STRAWBERRIES)
     added.append(("strawberry", DAILY_REWARD_STRAWBERRIES))
 
-    # Elma (%60 şans)
     if random.random() < DAILY_REWARD_APPLE_CHANCE:
         inventory.add("apple", 1)
         added.append(("apple", 1))
 
-    # Papatya (%25 şans, o da tuttuysa %20 ihtimalle 2 tane)
     if random.random() < DAILY_REWARD_DAISY_CHANCE:
         amount = 2 if random.random() < 0.2 else 1
         inventory.add("daisy", amount)
@@ -139,59 +146,62 @@ def claim_daily_reward(inventory: Inventory) -> List[Tuple[str, int]]:
     return added
 
 
-def try_happy_jump_reward(inventory: Inventory) -> bool:
-    if random.random() < HAPPY_JUMP_CARROT_CHANCE:
-        inventory.add("carrot", 1)
-        return True
-    return False
+# ---------------- rastgele bulmalar ----------------
 
-# Streak bonus eşikleri (art arda gün sayısı → ekstra ödüller)
-STREAK_BONUSES = [
-    (3,  "carrot", 2),      # 3 gün → +2 havuç
-    (7,  "apple", 1),       # 7 gün → +1 elma
-    (14, "strawberry", 2),  # 14 gün → +2 çilek
-    (30, "daisy", 1),       # 30 gün → +1 papatya
-]
+def roll_random_food() -> str:
+    """RANDOM_FIND_WEIGHTS'e göre bir yem türü seç."""
+    keys = list(RANDOM_FIND_WEIGHTS.keys())
+    weights = list(RANDOM_FIND_WEIGHTS.values())
+    return random.choices(keys, weights=weights, k=1)[0]
 
 
-def calculate_streak_bonus(streak_count: int) -> List[Tuple[str, int]]:
-    """Streak seviyesine göre ekstra ödülleri hesapla.
-    Sadece o gün için geçerli eşikleri döner.
-    Örneğin streak 7 ise → 3 ve 7 eşiklerinin bonusları gelir."""
-    bonuses = []
-    for threshold, food_key, amount in STREAK_BONUSES:
-        if streak_count >= threshold:
-            bonuses.append((food_key, amount))
-    return bonuses
-
-
-def update_streak(last_claim_ts: float, current_streak: int) -> int:
-    """Yeni streak sayısını hesapla.
-
-    - Aynı gün ise (24 saatten az) → değişmez (zaten alınmıştı)
-    - 24-48 saat arası → streak +1 (art arda)
-    - 48 saat üstü → streak sıfırlanır, yeniden 1'den başlar
-    """
-    elapsed = time.time() - last_claim_ts
-    if elapsed < DAY_SECONDS:
-        # Aynı gün — bu durum can_claim_daily_reward tarafından zaten engelleniyor
-        return current_streak
-    if elapsed < DAY_SECONDS * 2:
-        # Art arda gün
-        return current_streak + 1
-    # Ara verdi
-    return 1
-
-def try_random_find(inventory: Inventory, chance: float) -> bool:
-    """Belirli şansla envantere havuç ekle. Bulduysa True."""
+def try_random_find(inventory: Inventory, chance: float) -> Optional[str]:
+    """Verilen şansla bir yem bul. Bulunduysa envantere ekler ve yemin
+    anahtarını döner (örn. 'apple'), bulunmadıysa None."""
     if random.random() < chance:
-        inventory.add("carrot", 1)
-        return True
-    return False
+        food_key = roll_random_food()
+        inventory.add(food_key, 1)
+        return food_key
+    return None
+
+
+def try_happy_jump_reward(inventory: Inventory) -> Optional[str]:
+    """Pamuk'a tıklayınca yem bulma şansı. Bulunan yemin anahtarını ya da None döner."""
+    return try_random_find(inventory, HAPPY_JUMP_CARROT_CHANCE)
+
 
 def try_look_around_daisy(inventory: Inventory) -> bool:
-    """Look_around sırasında ekstra papatya bulma şansı."""
+    """Etrafa bakarken ekstra papatya bulma şansı."""
     if random.random() < LOOK_AROUND_DAISY_CHANCE:
         inventory.add("daisy", 1)
         return True
     return False
+
+
+# ---------------- günlük seri (streak) ----------------
+
+STREAK_BONUSES = [
+    (3,  "carrot", 2),
+    (7,  "apple", 1),
+    (14, "strawberry", 2),
+    (30, "daisy", 1),
+]
+
+
+def calculate_streak_bonus(streak_count: int) -> List[Tuple[str, int]]:
+    """Seri sayısına göre ekstra ödülleri hesapla (ulaşılan tüm eşikler)."""
+    return [
+        (food_key, amount)
+        for threshold, food_key, amount in STREAK_BONUSES
+        if streak_count >= threshold
+    ]
+
+
+def update_streak(last_claim_ts: float, current_streak: int) -> int:
+    """Yeni seri sayısı: 24-48 saat arası +1, 48 saatten fazlaysa 1'e döner."""
+    elapsed = time.time() - last_claim_ts
+    if elapsed < DAY_SECONDS:
+        return current_streak
+    if elapsed < DAY_SECONDS * 2:
+        return current_streak + 1
+    return 1

@@ -374,21 +374,30 @@ class HavenApp:
 
     # ---------------- envanter ödülleri ----------------
 
+    def _show_found(self, food_key: str, duration_ms: int = 2000) -> None:
+        """Pamuk bir yem buldu: baloncukta o yemin emojisini göster."""
+        from inventory import FOODS
+        food = FOODS.get(food_key)
+        if food is not None:
+            self.window.show_bubble(food.bubble_emoji, duration_ms=duration_ms)
+
     def _on_happy_jump(self) -> None:
         """Pamuk'a tıklandı / mutlu zıplama."""
         self._record_quest_event("click")
         if self.inventory is None:
             return
-        if try_happy_jump_reward(self.inventory):
-            self.window.show_bubble("🥕", duration_ms=1800)
+        found = try_happy_jump_reward(self.inventory)
+        if found:
+            self._show_found(found, 1800)
 
     def _on_walk_ended(self) -> None:
         """Yürüme bitti."""
         self._record_quest_event("walk_end")
         if self.inventory is None:
             return
-        if try_random_find(self.inventory, WALK_END_CARROT_CHANCE):
-            self.window.show_bubble("🥕", duration_ms=2000)
+        found = try_random_find(self.inventory, WALK_END_CARROT_CHANCE)
+        if found:
+            self._show_found(found)
 
     def _on_behavior_ended(self, behavior_name: str) -> None:
         """Bir davranış (look_around, yawn...) bitti."""
@@ -402,9 +411,11 @@ class HavenApp:
         if behavior_name == "look_around":
             from inventory import try_look_around_daisy
             if try_look_around_daisy(self.inventory):
-                self.window.show_bubble("🌸", duration_ms=2500)
-            elif try_random_find(self.inventory, LOOK_AROUND_CARROT_CHANCE):
-                self.window.show_bubble("🥕", duration_ms=2000)
+                self._show_found("daisy", 2500)
+            else:
+                found = try_random_find(self.inventory, LOOK_AROUND_CARROT_CHANCE)
+                if found:
+                    self._show_found(found)
 
     def claim_daily_reward_if_possible(self) -> List[Tuple[str, int]]:
         """Günlük ödülü + streak bonusunu envantere ekle."""
