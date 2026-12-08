@@ -19,6 +19,7 @@ from PySide6.QtGui import QAction, QGuiApplication, QIcon, QCursor
 from pet_loader import list_available_pets, load_pet, Pet
 from animator import Animator
 from overlay import OverlayWindow
+from fox import FoxController                              # ← YENİ (tilki)
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
 from i18n import set_language, get_language                # ← YENİ
@@ -91,6 +92,13 @@ class HavenApp:
         self._panel: Optional[PanelWindow] = None
 
         self._setup_tray()
+
+        # Tilki: ara sıra gelip Pamuk'a sinsice yaklaşır          ← YENİ (tilki)
+        self.fox = FoxController(
+            ASSETS_DIR / "fox",
+            pet_window=self.window,
+            pet_size_provider=lambda: self.current_pet.display_size,
+        )
 
     # ---------------- yardımcı ----------------
 
@@ -586,6 +594,12 @@ class HavenApp:
         sleep_action.triggered.connect(self.toggle_sleep)
         menu.addAction(sleep_action)
 
+        # ↓ YENİ (tilki): test için tilkiyi hemen çağır
+        fox_action = QAction("🦊 Tilkiyi çağır", menu)
+        fox_action.setEnabled(not self.fox.is_active())
+        fox_action.triggered.connect(self.fox.summon_now)
+        menu.addAction(fox_action)
+
         menu.addSeparator()
 
         pet_submenu = menu.addMenu("Pet değiştir")
@@ -632,6 +646,7 @@ class HavenApp:
 
     def _quit(self) -> None:
         self._persist_pet_state()
+        self.fox.stop()                                           # ← YENİ (tilki)
         if self._panel is not None:
             self._panel.close()
         self.tray.hide()
@@ -640,6 +655,7 @@ class HavenApp:
     def run(self) -> int:
         self.window.show()
         self.animator.start()
+        self.fox.start()                                          # ← YENİ (tilki)
         return self.qt_app.exec()
 
 
