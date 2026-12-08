@@ -6,6 +6,23 @@
 
 Haven is a Windows desktop pet built with Python and PySide6. Pamuk lives in a transparent, always-on-top window. You feed her, complete daily quests and keep a streak going, and a tabbed control panel lets you tune how she behaves.
 
+## 🐰 Meet Pamuk
+
+<table>
+  <tr>
+    <td align="center"><img src="assets/bunny/idle_open.png" height="110" alt="Idle"><br><sub>Idle</sub></td>
+    <td align="center"><img src="assets/bunny/walk_1.png" height="110" alt="Hopping"><br><sub>Hopping</sub></td>
+    <td align="center"><img src="assets/bunny/look_up.png" height="110" alt="Looking up"><br><sub>Looking up</sub></td>
+    <td align="center"><img src="assets/bunny/yawn.png" height="110" alt="Yawning"><br><sub>Yawning</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/bunny/dig_2.png" height="110" alt="Digging"><br><sub>Digging</sub></td>
+    <td align="center"><img src="assets/bunny/dig_found.png" height="110" alt="Found something"><br><sub>Found something!</sub></td>
+    <td align="center"><img src="assets/bunny/look_right.png" height="110" alt="Looking around"><br><sub>Looking around</sub></td>
+    <td align="center"><img src="assets/bunny/sleeping.png" height="110" alt="Napping"><br><sub>Napping</sub></td>
+  </tr>
+</table>
+
 ## ✨ Features
 
 ### Pamuk the bunny
@@ -116,8 +133,6 @@ python tools\clean_alpha.py assets\bunny dig_1.png dig_2.png
 - [ ] Appearance, chat and reminder tabs
 - [ ] Standalone `.exe` build
 
-## 📜 License
-
-MIT, see [LICENSE](LICENSE).
+---
 
 Built with care and a lot of `QPainter`. 🐰
