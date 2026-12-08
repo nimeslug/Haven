@@ -74,15 +74,28 @@
       "max_interval_ms": 25000
     },
     "dig": {
-      "frames": ["dig_1.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_1.png", "idle_open.png"],
-      "frame_duration_ms": 160,
+      "frames": [
+        "dig_1.png", "dig_1.png",
+        "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png",
+        "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png",
+        "dig_2.png", "dig_3.png",
+        "dig_1.png", "idle_open.png"
+      ],
+      "frame_duration_ms": 180,
       "weight": 2,
       "min_interval_ms": 15000,
       "max_interval_ms": 40000
     },
     "dig_find": {
-      "frames": ["dig_1.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_found.png", "dig_found.png", "dig_found.png", "idle_open.png"],
-      "frame_duration_ms": 160,
+      "frames": [
+        "dig_1.png", "dig_1.png",
+        "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png",
+        "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png", "dig_2.png", "dig_3.png",
+        "dig_found.png", "dig_found.png", "dig_found.png", "dig_found.png",
+        "dig_found.png", "dig_found.png", "dig_found.png", "dig_found.png",
+        "idle_open.png"
+      ],
+      "frame_duration_ms": 180,
       "weight": 1,
       "min_interval_ms": 30000,
       "max_interval_ms": 90000
