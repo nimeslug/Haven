@@ -400,7 +400,7 @@ class HavenApp:
             self._show_found(found)
 
     def _on_behavior_ended(self, behavior_name: str) -> None:
-        """Bir davranış (look_around, yawn...) bitti."""
+        """Bir davranış (look_around, yawn, dig_find...) bitti."""
         if behavior_name == "look_around":
             self._record_quest_event("look_around")
         elif behavior_name == "yawn":
@@ -416,6 +416,12 @@ class HavenApp:
                 found = try_random_find(self.inventory, LOOK_AROUND_CARROT_CHANCE)
                 if found:
                     self._show_found(found)
+        elif behavior_name == "dig_find":
+            # Kazma "buldum" pozuyla bitti: her zaman bir yem çıkar.
+            # Hangi yemin çıkacağı RANDOM_FIND_WEIGHTS tablosuna göre seçilir.
+            found = try_random_find(self.inventory, 1.0)
+            if found:
+                self._show_found(found, 2500)
 
     def claim_daily_reward_if_possible(self) -> List[Tuple[str, int]]:
         """Günlük ödülü + streak bonusunu envantere ekle."""
