@@ -6,6 +6,8 @@ Haven - masaüstü pet uygulaması.
 from __future__ import annotations
 
 import sys
+import math        # ← YENİ
+import random      # ← YENİ
 import time
 from pathlib import Path
 from typing import Optional, List, Tuple
@@ -68,6 +70,7 @@ class HavenApp:
         self.animator.happy_jump_triggered.connect(self._on_happy_jump)
         self.animator.walk_ended.connect(self._on_walk_ended)
         self.animator.behavior_ended.connect(self._on_behavior_ended)
+        self.animator.walk_target_provider = self._pick_walk_target   # ← YENİ: ekranda dolaşma
 
         # Sinyaller: pencere → animator
         self.window.clicked.connect(self._on_pet_clicked)
@@ -486,6 +489,50 @@ class HavenApp:
             self._panel.select_tab(tab_index)
 
     # ---------------- konumlandırma ----------------
+
+    def _pick_walk_target(self) -> Optional[Tuple[float, float]]:
+        """Yürüyüş için (dx, dy) yer değiştirmesi seç. None dönerse animator
+        klasik yatay yürüyüş yapar."""
+        mode = self.user_settings.settings.preferences.roam_mode or "bottom_half"
+        if mode == "horizontal":
+            return None
+
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return None
+        geo = screen.availableGeometry()      # görev çubuğu hariç alan
+        w, h = self.window.width(), self.window.height()
+        margin = 10
+
+        min_x = geo.left() + margin
+        max_x = geo.right() - w - margin
+        max_y = geo.bottom() - h - margin
+        if mode == "screen":
+            min_y = geo.top() + margin
+        else:  # bottom_half: Pamuk'un ortası ekranın alt yarısında kalsın
+            min_y = geo.top() + geo.height() // 2 - h // 2
+        if max_x <= min_x or max_y < min_y:
+            return None
+
+        cur_x, cur_y = self.window.x(), self.window.y()
+        wc = self.current_pet.walk
+        max_step = wc.max_distance_px * 1.5
+
+        for _ in range(12):
+            tx = random.randint(min_x, max_x)
+            ty = random.randint(min_y, max_y)
+            dx, dy = tx - cur_x, ty - cur_y
+            dist = math.hypot(dx, dy)
+            if dist < wc.min_distance_px:
+                continue
+            if abs(dx) < abs(dy) * 0.8:       # çok dik: yandan görünüşlü karelerde garip durur
+                continue
+            if dist > max_step:               # yönü koru, mesafeyi kısalt
+                scale = max_step / dist
+                dx, dy = dx * scale, dy * scale
+            return dx, dy
+
+        return None  # uygun hedef bulunamadı: klasik yatay yürüyüş
 
     def _place_window_bottom_right(self) -> None:
         screen = QGuiApplication.primaryScreen()

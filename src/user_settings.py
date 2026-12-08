@@ -46,6 +46,7 @@ class UserPreferences:
     startup_position: Optional[str] = None
     autostart_enabled: Optional[bool] = None
     language: Optional[str] = None                  # ← YENİ: "tr" / "en", None = Türkçe
+    roam_mode: Optional[str] = None                 # ← YENİ: "horizontal" / "bottom_half" / "screen", None = bottom_half
 
 
 @dataclass
