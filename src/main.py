@@ -19,6 +19,7 @@ from animator import Animator
 from overlay import OverlayWindow
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
+from i18n import set_language, get_language                # ← YENİ
 from inventory import (
     Inventory, can_claim_daily_reward, claim_daily_reward, try_happy_jump_reward,
     try_random_find, WALK_END_CARROT_CHANCE, LOOK_AROUND_CARROT_CHANCE,
@@ -463,6 +464,26 @@ class HavenApp:
         self._panel.show()
         self._panel.raise_()
         self._panel.activateWindow()
+
+     # ↓ YENİ
+    def set_app_language(self, lang: str) -> None:
+        """Dili değiştir ve kaydet. Menüleri ve paneli yeni dille yeniden kur.
+        Panel açıksa aynı konumda ve aynı sekmede yeniden açılır."""
+        set_language(lang)
+        self.user_settings.settings.preferences.language = get_language()
+        self.user_settings.save()
+        self._refresh_tray_menu()
+
+        if self._panel is not None:
+            geometry = self._panel.geometry()
+            tab_index = self._panel.current_tab_index()
+            old_panel = self._panel
+            self._panel = None
+            old_panel.close()
+            old_panel.deleteLater()   # eski panelin zamanlayıcıları da kapansın
+            self._open_panel()
+            self._panel.setGeometry(geometry)
+            self._panel.select_tab(tab_index)
 
     # ---------------- konumlandırma ----------------
 

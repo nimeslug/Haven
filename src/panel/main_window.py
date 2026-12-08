@@ -1,17 +1,17 @@
 """
 main_window.py
 --------------
-Haven kontrol paneli — solda ikonlu tab bar, sağda içerik.
+Haven kontrol paneli: solda sekme listesi ve dil düğmesi, sağda içerik.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QSize
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QStackedWidget,
-    QListWidget, QListWidgetItem, QLabel
+    QListWidget, QListWidgetItem, QPushButton
 )
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QIcon
 
+from i18n import t, get_language
 from panel.tabs.main_tab import MainTab
 from panel.tabs.placeholder_tab import PlaceholderTab
 from panel.tabs.settings_tab import SettingsTab
@@ -19,16 +19,10 @@ from panel.tabs.inventory_tab import InventoryTab
 from panel.tabs.about_tab import AboutTab
 
 
-# (Sekme etiketi, tab id — hangi sekme sınıfını kullanacağız)
-TABS = [
-    ("🐾  Ana",           "main"),
-    ("⚙️  Ayarlar",       "settings"),
-    ("🎨  Görünüm",       "appearance"),
-    ("🎒  Envanter",      "inventory"),
-    ("💬  Sohbet",        "chat"),
-    ("⏰  Hatırlatıcılar", "reminders"),
-    ("ℹ️  Hakkında",      "about"),
-]
+# Sekme kimlikleri, sırasıyla. Görünen adlar i18n'den gelir: t("tab.<kimlik>")
+TABS = ["main", "settings", "appearance", "inventory", "chat", "reminders", "about"]
+
+LANGUAGES = [("tr", "TR"), ("en", "EN")]
 
 
 class PanelWindow(QMainWindow):
@@ -42,7 +36,6 @@ class PanelWindow(QMainWindow):
         self.resize(820, 680)
         self.setMinimumSize(720, 600)
 
-        # Pencere ikonu
         icon_path = haven_app.current_pet_icon_path()
         if icon_path is not None:
             self.setWindowIcon(QIcon(str(icon_path)))
@@ -57,12 +50,19 @@ class PanelWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ---- Sol: tab bar ----
+        # ---- Sol sütun: sekme listesi + dil düğmesi ----
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(180)
+        sidebar.setStyleSheet("QWidget#sidebar { background: #f5f5f8; }")
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(0, 0, 0, 12)
+        side.setSpacing(0)
+
         self._tab_list = QListWidget()
-        self._tab_list.setFixedWidth(180)
         self._tab_list.setStyleSheet("""
             QListWidget {
-                background: #f5f5f8;
+                background: transparent;
                 border: none;
                 padding: 12px 8px;
                 outline: 0;
@@ -83,23 +83,55 @@ class PanelWindow(QMainWindow):
                 font-weight: 600;
             }
         """)
-        for label, _tab_id in TABS:
-            QListWidgetItem(label, self._tab_list)
+        for tab_id in TABS:
+            QListWidgetItem(t(f"tab.{tab_id}"), self._tab_list)
         self._tab_list.currentRowChanged.connect(self._on_tab_changed)
-        root.addWidget(self._tab_list)
+        side.addWidget(self._tab_list, 1)
+
+        lang_row = QHBoxLayout()
+        lang_row.setContentsMargins(16, 0, 16, 0)
+        lang_row.setSpacing(6)
+        current = get_language()
+        for code, label in LANGUAGES:
+            btn = QPushButton(label)
+            btn.setFixedHeight(30)
+            btn.setToolTip(t("lang.tooltip"))
+            btn.setStyleSheet(self._lang_button_style(active=(code == current)))
+            btn.clicked.connect(lambda _c=False, c=code: self._on_language_clicked(c))
+            lang_row.addWidget(btn)
+        side.addLayout(lang_row)
+
+        root.addWidget(sidebar)
 
         # ---- Sağ: içerik alanı ----
         self._stack = QStackedWidget()
         self._stack.setStyleSheet("background: #ffffff;")
-        for label, tab_id in TABS:
-            widget = self._build_tab(tab_id, label)
-            self._stack.addWidget(widget)
+        for tab_id in TABS:
+            self._stack.addWidget(self._build_tab(tab_id))
         root.addWidget(self._stack, 1)
 
-        # İlk sekme seçili
         self._tab_list.setCurrentRow(0)
 
-    def _build_tab(self, tab_id: str, label: str) -> QWidget:
+    @staticmethod
+    def _lang_button_style(active: bool) -> str:
+        bg = "#d8d8e6" if active else "transparent"
+        weight = 700 if active else 500
+        color = "#222" if active else "#777"
+        return f"""
+            QPushButton {{
+                background: {bg};
+                border: 1px solid #c9c9d6;
+                border-radius: 6px;
+                font-size: 12px;
+                font-weight: {weight};
+                color: {color};
+            }}
+            QPushButton:hover {{
+                background: #eaeaef;
+            }}
+        """
+
+    def _build_tab(self, tab_id: str) -> QWidget:
         if tab_id == "main":
             return MainTab(self.haven_app)
         if tab_id == "settings":
@@ -108,7 +140,23 @@ class PanelWindow(QMainWindow):
             return InventoryTab(self.haven_app)
         if tab_id == "about":
             return AboutTab(self.haven_app)
-        return PlaceholderTab(label)
+        return PlaceholderTab(t(f"tab.{tab_id}"))
+
+    # ---------------- dış API ----------------
+
+    def current_tab_index(self) -> int:
+        return self._tab_list.currentRow()
+
+    def select_tab(self, index: int) -> None:
+        if 0 <= index < len(TABS):
+            self._tab_list.setCurrentRow(index)
+
+    # ---------------- olaylar ----------------
 
     def _on_tab_changed(self, index: int) -> None:
         self._stack.setCurrentIndex(index)
+
+    def _on_language_clicked(self, code: str) -> None:
+        if code == get_language():
+            return
+        self.haven_app.set_app_language(code)
