@@ -2,7 +2,7 @@
 animator.py
 -----------
 Pet motoru: nefes alma, davranışlar, ayrık zıplamalarla yürüme (yön vektörlü),
-uyku, baloncuklar, fare takibi, fareden kaçma, açlık ve beslenme.
+uyku, baloncuklar, fare takibi, fareden kaçma, tilkiden kaçma, açlık ve beslenme.
 """
 from __future__ import annotations
 
@@ -42,6 +42,13 @@ class Animator(QObject):
     # Açlık baloncuğu aralıkları
     HUNGRY_BUBBLE_INTERVAL_MS: int = 45000        # aç (20-40) — 45 sn'de bir 🥕
     VERY_HUNGRY_BUBBLE_INTERVAL_MS: int = 25000   # çok aç (<20) — 25 sn'de bir 🥺
+
+    # Tilkiden kaçarken zıplama ayarları (normal yürüyüşten hızlı)      ← YENİ (tilki)
+    ESCAPE_HOP_DISTANCE_PX: int = 48      # bir zıplamada alınan yol
+    ESCAPE_HOP_DURATION_MS: int = 240     # bir zıplamanın havada kalma süresi
+    ESCAPE_HOP_PAUSE_MS: int = 30         # iki zıplama arası bekleme (toplam ~160 px/sn)
+    ESCAPE_HOP_HEIGHT_PX: int = 14        # zıplama yüksekliği
+    ESCAPE_WALK_DISTANCE_PX: int = 400    # bir kaçış hamlesinin uzunluğu
 
     def __init__(self, pet: Pet, parent: Optional[QObject] = None):
         super().__init__(parent)
@@ -98,6 +105,10 @@ class Animator(QObject):
         # Kaçma (flee)
         self._last_flee_ms: int = -100000  # başta cooldown'dan geçsin
 
+        # Tilkiden kaçma                                                  ← YENİ (tilki)
+        self._is_escaping: bool = False
+        self._stunned_until_ms: int = -1          # tilki yakaladıktan sonra sersemlik
+
         # Açlık — dışarıdan set edilir (user_settings.py yükler)
         self._hunger: float = 80.0
         self._last_fed_wall_ts: float = 0.0
@@ -128,6 +139,7 @@ class Animator(QObject):
         self._hop_phase = "idle"
         self._is_click_jumping = False
         self._is_sleeping = False
+        self._is_escaping = False          # ← YENİ (tilki)
         self._facing_left = False
         self._current_behavior = None
         self.offset_changed.emit(0)
@@ -146,6 +158,8 @@ class Animator(QObject):
             return
 
         if name not in self.pet.behaviors:
+            return
+        if self._is_escaping:              # ← YENİ (tilki): kaçarken başka davranış yok
             return
         # Yürümeyi iptal et
         was_walking = self._is_walking
@@ -177,16 +191,79 @@ class Animator(QObject):
         self._walk_remaining_distance = 0.0
         self.offset_changed.emit(0)
         self._emit_current_frame(self.pet.idle_pixmap)
-        self.walk_ended.emit()  # kenara çarpıp duran yürüyüş de sayılsın
+        if not self._is_escaping:          # ← YENİ (tilki): kaçış yürüyüşü sayılmasın
+            self.walk_ended.emit()  # kenara çarpıp duran yürüyüş de sayılsın
         self._schedule_next_idle_event()
 
     def is_sleeping(self) -> bool:
         return self._is_sleeping
 
+    # ---------------- tilkiden kaçma ----------------                    ← YENİ (tilki)
+
+    def flee_toward(self, dir_x: float, dir_y: float) -> None:
+        """Tilki kovalıyor: verilen yöne hızlı zıplamalarla kaç.
+        FoxController her adımda çağırır. Zaten aynı yöne kaçıyorsa hiçbir şey yapmaz.
+        Uyuyorsa uyanır."""
+        length = math.hypot(dir_x, dir_y)
+        if length < 1e-6:
+            return
+        ux, uy = dir_x / length, dir_y / length
+
+        if not self._is_escaping:
+            self._wake_up_if_sleeping()
+            self._is_escaping = True
+            self._idle_timer.stop()
+            self._frame_timer.stop()
+            self._current_behavior = None
+            self._is_click_jumping = False
+            self.bubble_requested.emit("😱")
+
+        # Zaten bu yöne kaçıyorsa yürüyüşü bozma
+        if self._is_walking and (self._walk_dir_x * ux + self._walk_dir_y * uy) > 0.9:
+            return
+        self._begin_walk(ux, uy, self.ESCAPE_WALK_DISTANCE_PX)
+
+    def stop_escape(self) -> None:
+        """Kovalama bitti (yakalandı ya da kurtuldu): normal hale dön."""
+        if not self._is_escaping:
+            return
+        self._is_escaping = False
+        self._last_activity_ms = self._tick_elapsed.elapsed()   # hemen uyumasın
+        # Kaçış yürüyüşünü olduğu yerde bitir (normal yürüyüş gibi sayılmasın)
+        if self._is_walking:
+            self._is_walking = False
+            self._hop_phase = "idle"
+            self._walk_remaining_distance = 0.0
+            self.offset_changed.emit(0)
+            self._emit_current_frame(self.pet.idle_pixmap)
+        self._schedule_next_idle_event()
+
+    def is_escaping(self) -> bool:
+        return self._is_escaping
+
+
+    def stun(self, duration_ms: int) -> None:
+        """Tilki yakaladı: bir süre sersem kalsın (yürümez, davranış yapmaz, fareden kaçmaz)."""
+        self._is_walking = False
+        self._hop_phase = "idle"
+        self._walk_remaining_distance = 0.0
+        self._current_behavior = None
+        self._frame_timer.stop()
+        self._is_click_jumping = False
+        self._stunned_until_ms = self._tick_elapsed.elapsed() + duration_ms
+        self._last_activity_ms = self._tick_elapsed.elapsed()
+        self.offset_changed.emit(0)
+        self._emit_current_frame(self.pet.idle_pixmap)
+        # Sersemlik bitince normal hayat devam etsin
+        self._idle_timer.start(duration_ms + 500)
+
+    def is_stunned(self) -> bool:
+        return self._tick_elapsed.elapsed() < self._stunned_until_ms
+
     # ---------------- uyku ----------------
 
     def _check_sleep_transition(self, now_ms: int) -> None:
-        if not self.pet.sleep.enabled or self._is_sleeping:
+        if not self.pet.sleep.enabled or self._is_sleeping or self._is_escaping:   # ← (tilki)
             return
         if self._is_walking or self._current_behavior is not None or self._is_click_jumping:
             return
@@ -289,12 +366,22 @@ class Animator(QObject):
             self._hop_y_accumulated = target_y
             self.position_delta.emit(dx, dy)
 
+    def _hop_params(self) -> Tuple[float, int, int, int]:
+        """(zıplama mesafesi, süre, bekleme, yükseklik). Tilkiden kaçarken daha hızlı."""   # ← YENİ (tilki)
+        if self._is_escaping:
+            return (float(self.ESCAPE_HOP_DISTANCE_PX), self.ESCAPE_HOP_DURATION_MS,
+                    self.ESCAPE_HOP_PAUSE_MS, self.ESCAPE_HOP_HEIGHT_PX)
+        wc = self.pet.walk
+        return (float(wc.hop_distance_px), wc.hop_duration_ms,
+                wc.hop_pause_ms, wc.hop_height_px)
+
     def _advance_hop(self, dt_ms: int) -> int:
         wc = self.pet.walk
+        _, hop_duration_ms, hop_pause_ms, hop_height_px = self._hop_params()   # ← (tilki)
 
         if self._hop_phase == "resting":
             self._hop_elapsed_ms += dt_ms
-            if self._hop_elapsed_ms >= wc.hop_pause_ms:
+            if self._hop_elapsed_ms >= hop_pause_ms:
                 self._start_next_hop_if_needed()
             return 0
 
@@ -303,7 +390,7 @@ class Animator(QObject):
 
         self._hop_elapsed_ms += dt_ms
 
-        if self._hop_elapsed_ms >= wc.hop_duration_ms:
+        if self._hop_elapsed_ms >= hop_duration_ms:
             # Zıplamanın kalanını tamamla
             self._move_hop_to(self._hop_distance)
             # Kenara çarpıp yürüyüş durduysa (on_walk_blocked) burada bırak
@@ -314,12 +401,12 @@ class Animator(QObject):
             self._emit_current_frame(self.pet.idle_pixmap)
             return 0
 
-        t = self._hop_elapsed_ms / wc.hop_duration_ms
+        t = self._hop_elapsed_ms / hop_duration_ms
         self._move_hop_to(self._hop_distance * t)
         if not self._is_walking:
             return 0
 
-        y_offset = -int(round(4 * t * (1 - t) * wc.hop_height_px))
+        y_offset = -int(round(4 * t * (1 - t) * hop_height_px))
 
         frames = wc.frames
         if t < 0.15 or t > 0.85:
@@ -364,16 +451,17 @@ class Animator(QObject):
         self._begin_walk(direction, 0.0, distance)
 
     def _start_next_hop_if_needed(self) -> None:
-        wc = self.pet.walk
+        hop_distance_px, _, _, _ = self._hop_params()       # ← (tilki)
         if self._walk_remaining_distance <= 0.5:
             self._is_walking = False
             self._hop_phase = "idle"
             self._emit_current_frame(self.pet.idle_pixmap)
-            self.walk_ended.emit()
+            if not self._is_escaping:                       # ← (tilki): kaçış sayılmasın
+                self.walk_ended.emit()
             self._schedule_next_idle_event()
             return
 
-        self._hop_distance = min(float(wc.hop_distance_px), self._walk_remaining_distance)
+        self._hop_distance = min(hop_distance_px, self._walk_remaining_distance)
         self._walk_remaining_distance -= self._hop_distance
         self._hop_elapsed_ms = 0
         self._hop_x_accumulated = 0
@@ -390,8 +478,12 @@ class Animator(QObject):
         self._idle_timer.start(wait_ms)
 
     def _on_idle_timeout(self) -> None:
-        if self._is_sleeping:
+        if self._is_sleeping or self._is_escaping:          # ← (tilki)
             return
+        if self.is_stunned():                               # ← (tilki): sersemken bekle
+            self._idle_timer.start(500)
+            return
+            
         wc = self.pet.walk
         if wc.enabled and wc.frames and random.random() < wc.walk_probability:
             self._start_walking()
@@ -454,7 +546,8 @@ class Animator(QObject):
     def face_toward_cursor(self, cursor_global_x: int, cursor_global_y: int,
                            pet_center_x: int, pet_center_y: int) -> None:
         """Fareye göre yön çevir + dikey bakma + yakınsa kaç."""
-        if self._is_sleeping or self._current_behavior is not None:
+        if (self._is_sleeping or self._current_behavior is not None
+                or self._is_escaping or self.is_stunned()):                          # ← (tilki)
             return
 
         dx = cursor_global_x - pet_center_x

@@ -18,7 +18,7 @@ from PySide6.QtGui import QAction, QGuiApplication, QIcon, QCursor
 
 from pet_loader import list_available_pets, load_pet, Pet
 from animator import Animator
-from overlay import OverlayWindow
+from overlay import OverlayWindow, HURT_STUN_MS
 from fox import FoxController                              # ← YENİ (tilki)
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
@@ -392,6 +392,7 @@ class HavenApp:
     def on_pet_fed(self, food_key: str) -> None:
         """Panelden çağrılır: bir yem verildi."""
         self._record_quest_event("feed", food_key=food_key)
+        self.window.clear_bandage()          # ← YENİ (tilki): yem yarayı iyileştirir
         self._record_quest_event("different_food", food_key=food_key)
 
     # ---------------- envanter ödülleri ----------------
@@ -584,6 +585,13 @@ class HavenApp:
         # Açlık cezası
         self.animator.set_hunger(self.animator.get_hunger() - FOX_HUNGER_PENALTY)
         self._persist_pet_state()
+
+        # Yara efektleri: Pamuk tilkinin tersine savrulur, kızarır, kanar, sersemler
+        fox_cx = self.fox.window.x() + self.fox.window.width() // 2
+        pet_cx = self.window.x() + self.window.width() // 2
+        knock_dir = 1 if pet_cx >= fox_cx else -1
+        self.animator.stun(HURT_STUN_MS)
+        self.window.play_hurt(knock_dir)
 
         # Tilkinin üstünde çaldıkları, Pamuk'un üstünde üzüntü + açlık kaybı
         loot = "".join(FOODS[key].bubble_emoji for key in stolen if key in FOODS)
