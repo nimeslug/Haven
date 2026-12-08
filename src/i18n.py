@@ -23,6 +23,10 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "tab.reminders": "⏰  Hatırlatıcılar",
         "tab.about": "ℹ️  Hakkında",
         "lang.tooltip": "Dil / Language",
+        "settings.roam.label": "Dolaşma alanı",
+        "settings.roam.horizontal": "Sadece yatay",
+        "settings.roam.bottom_half": "Ekranın alt yarısı",
+        "settings.roam.screen": "Tüm ekran",
     },
     "en": {
         "tab.main": "🐾  Home",
@@ -33,6 +37,10 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "tab.reminders": "⏰  Reminders",
         "tab.about": "ℹ️  About",
         "lang.tooltip": "Dil / Language",
+        "settings.roam.label": "Roaming area",
+        "settings.roam.horizontal": "Horizontal only",
+        "settings.roam.bottom_half": "Bottom half of the screen",
+        "settings.roam.screen": "Whole screen",
     },
 }
 

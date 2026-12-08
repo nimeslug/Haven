@@ -8,9 +8,10 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
-    QSlider, QCheckBox, QScrollArea
+    QSlider, QCheckBox, QScrollArea, QComboBox
 )
 from PySide6.QtGui import QFont
+from i18n import t                                   # ← YENİ
 
 
 class SettingsTab(QWidget):
@@ -75,6 +76,29 @@ class SettingsTab(QWidget):
 
         slider.valueChanged.connect(_on_slider)
         return row
+    def _make_dropdown_row(self, label: str, options, current_key: str, on_change) -> QWidget:
+        """Etiket + açılır liste satırı. options: [(anahtar, görünen metin), ...]"""
+        row = QFrame()
+        row.setStyleSheet("QFrame { background: #f7f7f9; border-radius: 8px; }")
+        rl = QHBoxLayout(row)
+        rl.setContentsMargins(12, 8, 12, 8)
+
+        title_lbl = QLabel(label)
+        title_lbl.setStyleSheet("font-size: 13px; color: #333;")
+        rl.addWidget(title_lbl)
+        rl.addStretch()
+
+        combo = QComboBox()
+        combo.setMinimumWidth(200)
+        for key, text in options:
+            combo.addItem(text, key)
+        index = combo.findData(current_key)
+        if index >= 0:
+            combo.setCurrentIndex(index)
+        # Bağlantı en sonda: başlangıç değeri ayarlanırken tetiklenmesin
+        combo.currentIndexChanged.connect(lambda i: on_change(combo.itemData(i)))
+        rl.addWidget(combo)
+        return row
 
     def _make_toggle_row(self, label: str, current: bool, on_change) -> QWidget:
         row = QFrame()
@@ -131,6 +155,15 @@ class SettingsTab(QWidget):
             value_formatter=lambda v: f"%{v}",
             on_change=lambda v: self._set_pref("walk_probability", v / 100.0),
         ))
+
+        # ↓ YENİ: dolaşma alanı
+        roam = prefs.roam_mode or "bottom_half"
+        layout.addWidget(self._make_dropdown_row(
+            t("settings.roam.label"),
+            options=[(k, t(f"settings.roam.{k}")) for k in ("horizontal", "bottom_half", "screen")],
+            current_key=roam,
+            on_change=lambda k: self._set_pref("roam_mode", k),
+        ))   
 
         # Uyku süresi
         sleep_sec = (prefs.sleep_idle_timeout_ms or pet.sleep.idle_timeout_ms) // 1000

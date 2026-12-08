@@ -162,7 +162,8 @@ class HavenApp:
     def reset_preferences_to_defaults(self) -> None:
         from user_settings import UserPreferences
 
-        self.user_settings.settings.preferences = UserPreferences()
+        language = self.user_settings.settings.preferences.language   # dil sıfırlanmasın
+        self.user_settings.settings.preferences = UserPreferences(language=language)
         self.animator.HUNGER_DECAY_PER_MIN = 1.0
 
         pet_dir = ASSETS_DIR / self.current_pet.folder_name
