@@ -1,21 +1,19 @@
 """
 about_tab.py
 ------------
-ℹ️ Hakkında sekmesi — nasıl oynanır, özellikler, sürüm, GitHub.
+ℹ️ Hakkında sekmesi: nasıl oynanır, yem kazanma, görevler, kontroller.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea,
-    QPushButton
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame, QScrollArea, QPushButton
 )
 from PySide6.QtGui import QFont, QDesktopServices
-from PySide6.QtCore import QUrl
 
 
-APP_VERSION = "0.7.0"
-GITHUB_URL = "https://github.com/YOUR_USERNAME/haven"  # kendi kullanıcı adınla değiştir
+APP_VERSION = "0.8.0"
+GITHUB_URL = "https://github.com/nimeslug/Haven"  # git remote get-url origin ile aynı olsun (.git olmadan)
 
 
 class AboutTab(QWidget):
@@ -34,7 +32,8 @@ class AboutTab(QWidget):
         outer.addWidget(scroll)
 
         content = QWidget()
-        content.setStyleSheet("background: transparent;")
+        content.setObjectName("aboutContent")
+        content.setStyleSheet("QWidget#aboutContent { background: transparent; }")
         scroll.setWidget(content)
 
         self._build_ui(content)
@@ -52,11 +51,10 @@ class AboutTab(QWidget):
         title.setFont(tf)
         layout.addWidget(title)
 
-        subtitle = QLabel(f"Sürüm {APP_VERSION} · Pixel-art masaüstü peti")
+        subtitle = QLabel(f"Sürüm {APP_VERSION} · Pixel-art masaüstü evcil hayvanı")
         subtitle.setStyleSheet("color: #888; font-size: 13px;")
         layout.addWidget(subtitle)
 
-        # GitHub butonu
         gh_row = QHBoxLayout()
         gh_btn = QPushButton("🐙  GitHub'da görüntüle")
         gh_btn.setMinimumHeight(36)
@@ -73,113 +71,106 @@ class AboutTab(QWidget):
 
         # ---- Nasıl Oynanır ----
         layout.addWidget(self._section_title("🎮 Nasıl Oynanır"))
-
-        gameplay = self._info_box(
-            "Pamuk masaüstünde yaşar. Ona iyi bak — beslersen mutlu olur, "
-            "yalnız bırakırsan uyur ve acıkır. Etkileşim kurdukça yem kazanırsın."
-        )
-        layout.addWidget(gameplay)
+        layout.addWidget(self._info_box(
+            "Evcil hayvanın masaüstünde yaşar: zıplar, etrafa bakar, esner, uyur. "
+            "Ona iyi bak: beslersen mutlu olur, ilgilendikçe yem kazanırsın.<br><br>"
+            "<b>Hayvanlar:</b><br>"
+            "• 🐰 <b>Pamuk</b> (tavşan): kendi kendine kazıp yem bulabilir<br>"
+            "• 🦭 <b>Foku</b> (fok balığı): yüzgecini sallar, kayarak ilerler<br><br>"
+            "Hayvan değiştirmek için hayvana ya da sistem tepsisindeki ikona sağ tıkla → "
+            "<b>Pet değiştir</b>. Her hayvanın açlığı, envanteri ve görevleri ayrı tutulur."
+        ))
 
         # ---- Beslenme ----
         layout.addWidget(self._section_title("🥕 Beslenme"))
-
-        feeding = self._info_box(
-            "Pamuk'un açlığı zamanla düşer (dakikada 1 puan). "
-            "Beslenme durumuna göre ruh hali değişir:\n\n"
-            "• 😊 <b>Tok</b> (70-100): mutlu, oynak\n"
-            "• 🙂 <b>Normal</b> (40-70): sakin\n"
-            "• 😐 <b>Aç</b> (20-40): sık 🥕 baloncukları çıkarır\n"
-            "• 😟 <b>Çok aç</b> (0-20): 🥺 baloncuklarıyla yalvarır\n\n"
-            "<b>Yem türleri:</b>\n"
-            "• 🥕 Havuç: +8 açlık (yaygın)\n"
-            "• 🍓 Çilek: +12 açlık (yaygın)\n"
-            "• 🍎 Elma: +15 açlık (az bulunur)\n"
-            "• 🌸 Papatya: +5 açlık (nadir, özel)"
-        )
-        layout.addWidget(feeding)
+        layout.addWidget(self._info_box(
+            "Açlık zamanla düşer (varsayılan: dakikada 1 puan, Ayarlar'dan değiştirilebilir). "
+            "Ruh hali açlığa göre değişir:<br>"
+            "• 😊 <b>Tok</b> (70-100)<br>"
+            "• 🙂 <b>Normal</b> (40-70)<br>"
+            "• 😐 <b>Aç</b> (20-40): ara ara 🥕 baloncuğu çıkarır<br>"
+            "• 😟 <b>Çok aç</b> (0-20): 🥺 baloncuğuyla seni çağırır<br><br>"
+            "<b>Uygulama kapalıyken</b> de açlık düşer ama %48'in altına inmez. "
+            "Kapatırken zaten daha aşağıdaysa o değerde kalır.<br><br>"
+            "<b>Yemler:</b><br>"
+            "• 🥕 Havuç: +8 açlık<br>"
+            "• 🍓 Çilek: +12 açlık<br>"
+            "• 🍎 Elma: +15 açlık<br>"
+            "• 🌸 Papatya: +5 açlık (nadir)<br><br>"
+            "Her yemden sonra birkaç saniye beklemen gerekir. Kalan süre yem butonlarının altında görünür."
+        ))
 
         # ---- Yem Kazanma ----
-        layout.addWidget(self._section_title("🎁 Yem Kazanma Yolları"))
+        layout.addWidget(self._section_title("🎁 Yem Kazanma"))
+        layout.addWidget(self._info_box(
+            "<b>1. Günlük yem sepeti:</b> 24 saatte bir alınır. "
+            "Garanti 6🥕 + 2🍓, ayrıca %60 şansla 🍎 ve %25 şansla 🌸.<br><br>"
+            "<b>2. Günlük seri:</b> Sepeti art arda günlerde alırsan bonus kazanırsın:<br>"
+            "• 3 gün → +2🥕 · 7 gün → +1🍎 · 14 gün → +2🍓 · 30 gün → +1🌸<br>"
+            "48 saatten uzun ara verirsen seri sıfırlanır.<br><br>"
+            "<b>3. Kazma:</b> Pamuk ara sıra kendi kendine toprağı kazar. "
+            "Bazen bir şey bulamaz, bazen ✨ \"buldum\" pozuyla bir yem çıkarır.<br><br>"
+            "<b>4. Rastgele bulmalar:</b><br>"
+            "• Hayvana tıklayınca: %20 şans<br>"
+            "• Yürüme bitince: %20 şans<br>"
+            "• Etrafa bakınca: %30 şans, ayrıca %5 ekstra 🌸 şansı<br><br>"
+            "Bulunan yemlerin yaklaşık yarısı havuç, kalanı çilek, elma ve nadiren papatyadır. "
+            "Bulunan yem hayvanın üstünde baloncukla gösterilir."
+        ))
 
-        earning = self._info_box(
-            "<b>1. Günlük yem sepeti:</b> Envanter sekmesinden her 24 saatte bir al. "
-            "Garanti 6🥕 + 2🍓, ayrıca %60 şansla 🍎, %25 şansla 🌸.\n\n"
-            "<b>2. Günlük seri (streak):</b> Art arda gün girişi bonuslar getirir:\n"
-            "  • 3 gün → +2🥕\n"
-            "  • 7 gün → +1🍎\n"
-            "  • 14 gün → +2🍓\n"
-            "  • 30 gün → +1🌸\n\n"
-            "48 saatten fazla ara verirsen seri sıfırlanır!\n\n"
-            "<b>3. Etkileşim ödülleri:</b>\n"
-            "  • Pamuk'a tıklayıp mutlu ettiğinde → %20 şansla 🥕\n"
-            "  • Yürüme bitince → %20 şansla 🥕 (toprakta bulur)\n"
-            "  • 'Etrafa bak' davranışı sonrası → %30 şansla 🥕"
-        )
-        layout.addWidget(earning)
+        # ---- Görevler ----
+        layout.addWidget(self._section_title("🎯 Günlük Görevler"))
+        layout.addWidget(self._info_box(
+            "Ana sekmede her gün 3 görev çıkar. Örneğin \"5 kere okşa\", \"3 farklı yem ver\", "
+            "\"5 kere yürümesini bekle\". İlerleme kendiliğinden sayılır, "
+            "tamamlanan görevin ödülü 🎉 ile envantere eklenir.<br><br>"
+            "3 görevin hepsi bitince <b>🆕 Yeni görev al</b> butonu çıkar ve ikinci tur başlar. "
+            "Günde en fazla 2 tur yapılabilir. Aynı gün aynı görev tekrar gelmez."
+        ))
 
         # ---- Kontroller ----
         layout.addWidget(self._section_title("🖱️ Kontroller"))
+        layout.addWidget(self._info_box(
+            "<b>Hayvanın üzerinde:</b><br>"
+            "• Sol tık → Mutlu et (zıplar, ❤️ çıkar)<br>"
+            "• Sol tık + sürükle → Yerini değiştir<br>"
+            "• Sağ tık → Menü (kontrol paneli, uyut/uyandır, pet değiştir, çıkış)<br><br>"
+            "<b>Sistem tepsisi:</b><br>"
+            "• Sol tık → Göster / gizle<br>"
+            "• Sağ tık → Tüm kontroller<br><br>"
+            "<b>Fare:</b> Fareyi yaklaştırınca hayvan sana döner, yukarı ya da aşağı bakar. "
+            "Çok yaklaşırsan ürker ve kaçar."
+        ))
 
-        controls = self._info_box(
-            "<b>Pamuk üzerinde:</b>\n"
-            "• Sol tık → Mutlu et (zıplar, kalp çıkar)\n"
-            "• Sol tık + sürükle → Yerini değiştir\n"
-            "• Sağ tık → Menü (uyu/uyan, panel aç, çıkış)\n\n"
-            "<b>Sistem tepsisi (görev çubuğu):</b>\n"
-            "• Sol tık → Göster/gizle\n"
-            "• Sağ tık → Tüm kontroller\n\n"
-            "<b>Fare takibi:</b>\n"
-            "Fare Pamuk'un yakınına gelirse ona döner ve bakar. "
-            "Çok yaklaşırsan ürkütür ve kaçar!"
-        )
-        layout.addWidget(controls)
-
-        # ---- Ayarlar ----
+        # ---- Kişiselleştirme ----
         layout.addWidget(self._section_title("⚙️ Kişiselleştirme"))
-
-        settings = self._info_box(
-            "<b>Ayarlar sekmesi:</b> Davranışları slider'la ayarla — yürüme sıklığı, "
-            "uyku süresi, baloncuk sıklığı, açlık hızı, pet boyutu.\n\n"
-            "<b>İsim düzenleme:</b> Ana sekmede ✏️ ikonuna tıklayarak Pamuk'a istediğin ismi ver.\n\n"
-            "<b>Kaydetme:</b> Tüm veriler `user_settings.json` içinde saklanır. "
-            "Uygulama kapansa bile açlık, envanter ve seri korunur."
-        )
-        layout.addWidget(settings)
-
-        # ---- Teşekkür ----
-        thanks = QLabel(
-            "<i>Geri bildirim ve katkılar için GitHub'a gel.</i>"
-        )
-        thanks.setStyleSheet("color: #999; font-size: 11px; margin-top: 16px;")
-        thanks.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        thanks.setTextFormat(Qt.TextFormat.RichText)
-        layout.addWidget(thanks)
-
-        layout.addStretch()
+        layout.addWidget(self._info_box(
+            "<b>Ayarlar sekmesi:</b> Yürüme sıklığı, uyku süresi, baloncuk sıklığı, açlık hızı, "
+            "boyut ve fare davranışları. <b>Varsayılana dön</b> her şeyi sıfırlar.<br><br>"
+            "<b>İsim:</b> Ana sekmede ✏️ ikonuna tıklayarak hayvanına istediğin ismi ver.<br><br>"
+            "<b>Kayıt:</b> Açlık, envanter, seri, görevler ve ayarlar "
+            "<code>user_settings.json</code> dosyasında saklanır."
+        ))
 
     # ---------------- yardımcılar ----------------
 
     def _section_title(self, text: str) -> QLabel:
         lbl = QLabel(text)
-        lbl.setStyleSheet(
-            "font-size: 15px; font-weight: 700; color: #444; margin-top: 12px;"
-        )
+        lbl.setStyleSheet("font-size: 15px; font-weight: 700; color: #444; margin-top: 12px;")
         return lbl
 
-    def _info_box(self, text: str) -> QFrame:
+    def _info_box(self, html: str) -> QFrame:
         box = QFrame()
-        box.setStyleSheet(
-            "QFrame { background: #f7f7f9; border-radius: 10px; }"
-        )
+        box.setObjectName("infoBox")
+        box.setStyleSheet("QFrame#infoBox { background: #f7f7f9; border-radius: 10px; }")
         bl = QVBoxLayout(box)
         bl.setContentsMargins(14, 12, 14, 12)
 
-        lbl = QLabel(text)
-        lbl.setStyleSheet("font-size: 12px; color: #444; line-height: 160%;")
+        lbl = QLabel(html)
+        lbl.setStyleSheet("font-size: 12px; color: #444;")
         lbl.setWordWrap(True)
         lbl.setTextFormat(Qt.TextFormat.RichText)
         bl.addWidget(lbl)
-
         return box
 
     def _button_style(self) -> str:
