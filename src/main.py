@@ -525,7 +525,7 @@ class HavenApp:
             dist = math.hypot(dx, dy)
             if dist < wc.min_distance_px:
                 continue
-            if abs(dx) < abs(dy) * 0.8:       # çok dik: yandan görünüşlü karelerde garip durur
+            if abs(dx) < abs(dy) * 0.15:       # çok dik: yandan görünüşlü karelerde garip durur
                 continue
             if dist > max_step:               # yönü koru, mesafeyi kısalt
                 scale = max_step / dist
