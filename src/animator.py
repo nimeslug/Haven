@@ -1,15 +1,15 @@
 """
 animator.py
 -----------
-Pet motoru: nefes alma, davranışlar, ayrık zıplamalarla yürüme, uyku, baloncuklar,
-fare takibi, fareden kaçma, açlık ve beslenme.
+Pet motoru: nefes alma, davranışlar, ayrık zıplamalarla yürüme (yön vektörlü),
+uyku, baloncuklar, fare takibi, fareden kaçma, açlık ve beslenme.
 """
 from __future__ import annotations
 
 import math
 import random
 import time
-from typing import Optional
+from typing import Callable, Optional, Tuple
 
 from PySide6.QtCore import QObject, QTimer, Signal, QElapsedTimer
 from PySide6.QtGui import QPixmap
@@ -22,10 +22,9 @@ class Animator(QObject):
     offset_changed = Signal(int)
     position_delta = Signal(int, int)
     bubble_requested = Signal(str)
-    happy_jump_triggered = Signal()  # tıklamayla mutlu zıplama olduğunda
-    happy_jump_triggered = Signal()
-    walk_ended = Signal()              # YENİ — yürüme bittiğinde
-    behavior_ended = Signal(str)       # YENİ — bir davranış bittiğinde (adıyla)
+    happy_jump_triggered = Signal()    # tıklamayla mutlu zıplama olduğunda
+    walk_ended = Signal()              # yürüme bittiğinde (doğal, kenara çarpma ya da kesilme)
+    behavior_ended = Signal(str)       # bir davranış bittiğinde (adıyla)
 
     FLOAT_TICK_MS = 33
     CLICK_JUMP_DURATION_MS = 500
@@ -34,7 +33,7 @@ class Animator(QObject):
     # Açlık
     HUNGER_DECAY_PER_MIN: float = 1.0     # dakikada kaç puan düşer
     HUNGER_FEED_AMOUNT: float = 30.0      # (kullanılmıyor; hunger_boost FOODS'tan gelir)
-    HUNGER_FEED_COOLDOWN_MS: int = 5000  # 15 sn — sadece spam koruması
+    HUNGER_FEED_COOLDOWN_MS: int = 5000   # 5 sn — sadece spam koruması
     HUNGER_MAX: float = 100.0
     HUNGER_MIN: float = 0.0
     HUNGER_CRITICAL: float = 20.0
@@ -68,14 +67,21 @@ class Animator(QObject):
         self._current_behavior: Optional[Behavior] = None
         self._current_frame_index: int = 0
 
-        # Yürüme (hop-based)
+        # Yürüme (hop-based, yön vektörlü)
         self._is_walking: bool = False
         self._walk_remaining_distance: float = 0.0
-        self._walk_direction: int = 1
+        self._walk_direction: int = 1          # -1 sola, 1 sağa (panel yazısı için)
+        self._walk_dir_x: float = 1.0          # birim yön vektörü (x)
+        self._walk_dir_y: float = 0.0          # birim yön vektörü (y, + aşağı)
         self._hop_phase: str = "idle"
         self._hop_elapsed_ms: int = 0
         self._hop_distance: float = 0.0
         self._hop_x_accumulated: int = 0
+        self._hop_y_accumulated: int = 0
+
+        # Dışarıdan bağlanan hedef sağlayıcı: çağrıldığında (dx, dy) piksel cinsinden
+        # yer değiştirme ya da None döner. None ise klasik yatay yürüyüş yapılır.
+        self.walk_target_provider: Optional[Callable[[], Optional[Tuple[float, float]]]] = None
 
         # Yön
         self._facing_left: bool = False
@@ -147,7 +153,7 @@ class Animator(QObject):
         self._hop_phase = "idle"
         self._frame_timer.stop()
         if was_walking:
-            self.walk_ended.emit()  # YENİ — yarıda kesilen yürüyüş de sayılsın
+            self.walk_ended.emit()  # yarıda kesilen yürüyüş de sayılsın
         self._current_behavior = self.pet.behaviors[name]
         self._current_frame_index = 0
         self._show_current_frame()
@@ -171,7 +177,7 @@ class Animator(QObject):
         self._walk_remaining_distance = 0.0
         self.offset_changed.emit(0)
         self._emit_current_frame(self.pet.idle_pixmap)
-        self.walk_ended.emit()  # YENİ — kenara çarpıp duran yürüyüş de sayılsın
+        self.walk_ended.emit()  # kenara çarpıp duran yürüyüş de sayılsın
         self._schedule_next_idle_event()
 
     def is_sleeping(self) -> bool:
@@ -271,6 +277,18 @@ class Animator(QObject):
 
     # ---------------- yürüme (hop) ----------------
 
+    def _move_hop_to(self, distance_along: float) -> None:
+        """Bu zıplamada şu ana kadar alınması gereken yola göre pencereyi kaydır.
+        x ve y ayrı ayrı biriktirilir, yuvarlama hatası birikmez."""
+        target_x = int(round(distance_along * self._walk_dir_x))
+        target_y = int(round(distance_along * self._walk_dir_y))
+        dx = target_x - self._hop_x_accumulated
+        dy = target_y - self._hop_y_accumulated
+        if dx or dy:
+            self._hop_x_accumulated = target_x
+            self._hop_y_accumulated = target_y
+            self.position_delta.emit(dx, dy)
+
     def _advance_hop(self, dt_ms: int) -> int:
         wc = self.pet.walk
 
@@ -286,22 +304,20 @@ class Animator(QObject):
         self._hop_elapsed_ms += dt_ms
 
         if self._hop_elapsed_ms >= wc.hop_duration_ms:
-            leftover = int(round(self._hop_distance)) - self._hop_x_accumulated
-            if leftover > 0:
-                self.position_delta.emit(leftover * self._walk_direction, 0)
-                self._hop_x_accumulated += leftover
+            # Zıplamanın kalanını tamamla
+            self._move_hop_to(self._hop_distance)
+            # Kenara çarpıp yürüyüş durduysa (on_walk_blocked) burada bırak
+            if not self._is_walking:
+                return 0
             self._hop_phase = "resting"
             self._hop_elapsed_ms = 0
             self._emit_current_frame(self.pet.idle_pixmap)
             return 0
 
         t = self._hop_elapsed_ms / wc.hop_duration_ms
-
-        target_x = int(round(self._hop_distance * t))
-        dx = target_x - self._hop_x_accumulated
-        if dx > 0:
-            self.position_delta.emit(dx * self._walk_direction, 0)
-            self._hop_x_accumulated = target_x
+        self._move_hop_to(self._hop_distance * t)
+        if not self._is_walking:
+            return 0
 
         y_offset = -int(round(4 * t * (1 - t) * wc.hop_height_px))
 
@@ -316,15 +332,36 @@ class Animator(QObject):
 
         return y_offset
 
+    def _begin_walk(self, dir_x: float, dir_y: float, distance: float) -> None:
+        """Verilen yönde (normalize edilir) verilen mesafe kadar yürümeye başla."""
+        length = math.hypot(dir_x, dir_y)
+        if length < 1e-6 or distance < 1:
+            return
+        self._walk_dir_x = dir_x / length
+        self._walk_dir_y = dir_y / length
+        if self._walk_dir_x != 0:
+            self._walk_direction = -1 if self._walk_dir_x < 0 else 1
+            self._facing_left = self._walk_dir_x < 0
+        self._walk_remaining_distance = float(distance)
+        self._is_walking = True
+        self._start_next_hop_if_needed()
+
     def _start_walking(self) -> None:
+        # Önce dışarıdan hedef iste (ekranda dolaşma)
+        if self.walk_target_provider is not None:
+            target = self.walk_target_provider()
+            if target is not None:
+                dx, dy = target
+                distance = math.hypot(dx, dy)
+                if distance >= 1:
+                    self._begin_walk(dx, dy, distance)
+                    return
+
+        # Klasik: rastgele sağa/sola, yatay
         wc = self.pet.walk
         distance = random.randint(wc.min_distance_px, wc.max_distance_px)
         direction = random.choice([-1, 1])
-        self._facing_left = (direction == -1)
-        self._walk_remaining_distance = float(distance)
-        self._walk_direction = direction
-        self._is_walking = True
-        self._start_next_hop_if_needed()
+        self._begin_walk(direction, 0.0, distance)
 
     def _start_next_hop_if_needed(self) -> None:
         wc = self.pet.walk
@@ -340,6 +377,7 @@ class Animator(QObject):
         self._walk_remaining_distance -= self._hop_distance
         self._hop_elapsed_ms = 0
         self._hop_x_accumulated = 0
+        self._hop_y_accumulated = 0
         self._hop_phase = "airborne"
 
     # ---------------- idle event ----------------
@@ -459,14 +497,10 @@ class Animator(QObject):
         self._emit_current_frame(self.pet.idle_pixmap)
 
     def _start_flee(self, cursor_dx: float) -> None:
-        """Fareden ters yöne bir hop kaç."""
+        """Fareden ters yöne (yatay) kaç."""
         fc = self.pet.flee
         direction = -1 if cursor_dx > 0 else 1
-        self._facing_left = (direction == -1)
-        self._walk_remaining_distance = float(fc.flee_distance_px)
-        self._walk_direction = direction
-        self._is_walking = True
-        self._start_next_hop_if_needed()
+        self._begin_walk(direction, 0.0, fc.flee_distance_px)
 
     # ---------------- açlık ----------------
 
