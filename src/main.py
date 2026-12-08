@@ -50,6 +50,7 @@ class HavenApp:
 
         self.current_pet: Pet = load_pet(self.available_pet_dirs[0])
         self.user_settings = UserSettingsStore(USER_SETTINGS_PATH)
+        set_language(self.user_settings.settings.preferences.language or "tr")   # ← YENİ: kayıtlı dili yükle
         self._apply_preferences_to_pet()
 
         self.window = OverlayWindow(size=self.current_pet.display_size)
