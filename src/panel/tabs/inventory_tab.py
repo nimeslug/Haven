@@ -87,9 +87,11 @@ class InventoryTab(QWidget):
 
         tips_text = QLabel(
             "🎁 <b>Günlük sepet:</b> Her gün al, seri oluştur → bonus ödüller  ·  "
-            "❤️ <b>Mutlu et:</b> Pamuk'a tıkla, %20 şans havuç düşer  ·  "
-            "🚶 <b>Yürüme sonu:</b> %20 şans havuç bulur  ·  "
-            "👀 <b>Etrafa bakış:</b> %30 şans havuç, %5 şans papatya 🌸"
+            "⛏️ <b>Kazma:</b> Pamuk bazen kendi kendine kazar ve bir yem bulur  ·  "
+            "❤️ <b>Mutlu et:</b> Pamuk'a tıkla, %20 şansla bir yem düşer  ·  "
+            "🚶 <b>Yürüme sonu:</b> %20 şansla yem bulur  ·  "
+            "👀 <b>Etrafa bakış:</b> %30 şansla yem, ayrıca %5 papatya 🌸  ·  "
+            "🎲 Bulunan yemlerin çoğu havuç, ama çilek, elma ve papatya da çıkabilir"
         )
         tips_text.setStyleSheet("font-size: 11px; color: #556788; line-height: 150%;")
         tips_text.setWordWrap(True)
