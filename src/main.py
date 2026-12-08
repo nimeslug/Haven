@@ -38,6 +38,11 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 ASSETS_DIR = PROJECT_ROOT / "assets"
 USER_SETTINGS_PATH = PROJECT_ROOT / "user_settings.json"
 
+# Tilki yakalarsa                                            ← YENİ (tilki)
+FOX_STEAL_MIN = 1          # en az kaç yem çalar
+FOX_STEAL_MAX = 3          # en çok kaç yem çalar
+FOX_HUNGER_PENALTY = 10    # açlık kaç puan düşer
+
 
 class HavenApp:
     def __init__(self):
@@ -93,12 +98,15 @@ class HavenApp:
 
         self._setup_tray()
 
-        # Tilki: ara sıra gelip Pamuk'a sinsice yaklaşır          ← YENİ (tilki)
+        # Tilki: ara sıra gelip Pamuk'a sinsice yaklaşır ve kovalar
         self.fox = FoxController(
             ASSETS_DIR / "fox",
             pet_window=self.window,
             pet_size_provider=lambda: self.current_pet.display_size,
+            animator=self.animator,
         )
+        self.fox.pet_caught.connect(self._on_fox_caught)
+        self.fox.pet_escaped.connect(self._on_fox_escaped)
 
     # ---------------- yardımcı ----------------
 
@@ -555,6 +563,36 @@ class HavenApp:
         self.window.move(x, y)
 
     # ---------------- olaylar ----------------
+
+    def _on_fox_caught(self) -> None:
+        """Tilki Pamuk'u yakaladı: envanterden 1-3 yem çalar, açlık 10 düşer."""
+        from inventory import FOODS
+
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        items = state.inventory      # {"carrot": 5, "strawberry": 3, ...}
+
+        # Çalınacak yemleri seç: her yem tanesi eşit şansla (çok olan daha sık çalınır)
+        pool = [key for key, amount in items.items() for _ in range(max(0, int(amount)))]
+        steal_count = min(len(pool), random.randint(FOX_STEAL_MIN, FOX_STEAL_MAX))
+        stolen = random.sample(pool, k=steal_count)
+        for key in stolen:
+            items[key] -= 1
+        self.inventory = Inventory(items)
+
+        # Açlık cezası
+        self.animator.set_hunger(self.animator.get_hunger() - FOX_HUNGER_PENALTY)
+        self._persist_pet_state()
+
+        # Tilkinin üstünde çaldıkları, Pamuk'un üstünde üzüntü + açlık kaybı
+        loot = "".join(FOODS[key].bubble_emoji for key in stolen if key in FOODS)
+        self.fox.show_loot(loot)
+        self.window.show_bubble(f"😢 -{FOX_HUNGER_PENALTY}", duration_ms=3000)
+
+    def _on_fox_escaped(self) -> None:
+        """Pamuk tilkiden kurtuldu."""
+        self.window.show_bubble("😅", duration_ms=2000)
 
     def _on_pet_clicked(self) -> None:
         self.animator.trigger_behavior("happy_jump")
