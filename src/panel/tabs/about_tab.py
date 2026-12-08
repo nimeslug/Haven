@@ -70,15 +70,10 @@ class AboutTab(QWidget):
         layout.addWidget(line)
 
         # ---- Nasıl Oynanır ----
-        layout.addWidget(self._section_title("🎮 Nasıl Oynanır"))
         layout.addWidget(self._info_box(
-            "Evcil hayvanın masaüstünde yaşar: zıplar, etrafa bakar, esner, uyur. "
-            "Ona iyi bak: beslersen mutlu olur, ilgilendikçe yem kazanırsın.<br><br>"
-            "<b>Hayvanlar:</b><br>"
-            "• 🐰 <b>Pamuk</b> (tavşan): kendi kendine kazıp yem bulabilir<br>"
-            "• 🦭 <b>Foku</b> (fok balığı): yüzgecini sallar, kayarak ilerler<br><br>"
-            "Hayvan değiştirmek için hayvana ya da sistem tepsisindeki ikona sağ tıkla → "
-            "<b>Pet değiştir</b>. Her hayvanın açlığı, envanteri ve görevleri ayrı tutulur."
+            "🐰 <b>Pamuk</b> masaüstünde yaşayan bir tavşan: zıplar, etrafa bakar, esner, "
+            "uyur ve ara sıra toprağı kazıp yem bulur. "
+            "Ona iyi bak: beslersen mutlu olur, ilgilendikçe yem kazanırsın."
         ))
 
         # ---- Beslenme ----

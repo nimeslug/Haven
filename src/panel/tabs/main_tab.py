@@ -27,8 +27,7 @@ BEHAVIOR_LABELS = {
     "yawn": "🥱 Esniyor",
     "look_around": "👀 Etrafa bakıyor",
     "dig": "⛏️ Kazıyor",
-    "dig_find": "⛏️ Kazıyor",
-    "flipper_wave": "👋 Yüzgeç sallıyor",  # Foku
+    "dig_find": "⛏️ Kazıyor"
 }
 
 class MainTab(QWidget):
