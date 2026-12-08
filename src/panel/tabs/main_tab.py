@@ -19,6 +19,18 @@ from inventory import FOODS, seconds_until_next_daily, can_claim_daily_reward
 from quests import get_template_by_key
 
 
+# Davranış adlarının panelde görünen karşılıkları.
+# Listede olmayan bir davranış gelirse "🎭 <ad>" olarak gösterilir.
+BEHAVIOR_LABELS = {
+    "blink": "😊 Boşta",               # göz kırpma çok kısa, ayrıca duyurmaya gerek yok
+    "ear_wiggle": "👂 Kulak oynatıyor",
+    "yawn": "🥱 Esniyor",
+    "look_around": "👀 Etrafa bakıyor",
+    "dig": "⛏️ Kazıyor",
+    "dig_find": "⛏️ Kazıyor",
+    "flipper_wave": "👋 Yüzgeç sallıyor",  # Foku
+}
+
 class MainTab(QWidget):
     def __init__(self, haven_app, parent=None):
         super().__init__(parent)
@@ -490,7 +502,8 @@ class MainTab(QWidget):
             direction = "sola" if animator._walk_direction == -1 else "sağa"
             status = f"🚶 Yürüyor ({direction})"
         elif animator._current_behavior is not None:
-            status = f"🎭 {animator._current_behavior.name}"
+            name = animator._current_behavior.name
+            status = BEHAVIOR_LABELS.get(name, f"🎭 {name}")
         elif animator._is_click_jumping:
             status = "❤️ Mutlu"
         else:
