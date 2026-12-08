@@ -45,6 +45,7 @@ class UserPreferences:
     opacity: Optional[float] = None
     startup_position: Optional[str] = None
     autostart_enabled: Optional[bool] = None
+    language: Optional[str] = None                  # ← YENİ: "tr" / "en", None = Türkçe
 
 
 @dataclass
