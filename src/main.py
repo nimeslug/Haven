@@ -55,8 +55,14 @@ class HavenApp:
             print(f"HATA: {ASSETS_DIR} altında pet bulunamadı.")
             sys.exit(1)
 
-        self.current_pet: Pet = load_pet(self.available_pet_dirs[0])
+        # Önce ayarları oku: kayıtlı boyut varsa resimler de o boyutta yüklensin
+        # (yoksa pencere küçük, resim büyük kalır ve kenarlar kesilir)
         self.user_settings = UserSettingsStore(USER_SETTINGS_PATH)
+        saved_size = self.user_settings.settings.preferences.display_size
+        if saved_size is not None:
+            self.current_pet: Pet = load_pet(self.available_pet_dirs[0], size_override=saved_size)
+        else:
+            self.current_pet: Pet = load_pet(self.available_pet_dirs[0])
         set_language(self.user_settings.settings.preferences.language or "tr")   # ← YENİ: kayıtlı dili yükle
         self._apply_preferences_to_pet()
 
