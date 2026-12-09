@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Optional, List, Tuple
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QMessageBox
 from PySide6.QtGui import QAction, QGuiApplication, QIcon, QCursor
 
 from pet_loader import list_available_pets, load_pet, Pet
@@ -21,6 +21,8 @@ from animator import Animator
 from overlay import OverlayWindow, HURT_STUN_MS
 from fox import FoxController                              # ← YENİ (tilki)
 from burrow import BurrowWindow                            # ← YENİ (yuva)
+from egg import EggController                              # ← YENİ (yumurta)
+from growth import scaled_size                             # ← YENİ (yumurta)
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
 from i18n import set_language, get_language                # ← YENİ
@@ -55,23 +57,25 @@ class HavenApp:
             print(f"HATA: {ASSETS_DIR} altında pet bulunamadı.")
             sys.exit(1)
 
-        # Önce ayarları oku: kayıtlı boyut varsa resimler de o boyutta yüklensin
+        # Önce ayarları oku: resimler kayıtlı boyda ve büyüme aşamasının boyunda yüklensin
         # (yoksa pencere küçük, resim büyük kalır ve kenarlar kesilir)
         self.user_settings = UserSettingsStore(USER_SETTINGS_PATH)
-        saved_size = self.user_settings.settings.preferences.display_size
-        if saved_size is not None:
-            self.current_pet: Pet = load_pet(self.available_pet_dirs[0], size_override=saved_size)
-        else:
-            self.current_pet: Pet = load_pet(self.available_pet_dirs[0])
+        self.current_pet: Pet = self._load_pet_for_stage(self.available_pet_dirs[0])   # ← YENİ (yumurta)
         set_language(self.user_settings.settings.preferences.language or "tr")   # ← YENİ: kayıtlı dili yükle
         self._apply_preferences_to_pet()
 
-        self.window = OverlayWindow(size=self.current_pet.display_size)
+        self.window = OverlayWindow(size=self._draw_size())        # ← YENİ (yumurta): aşamanın boyu
         self.window.set_menu_builder(self._build_menu)
 
         self.animator = Animator(self.current_pet)
         self.inventory: Optional[Inventory] = None
         self._restore_pet_state()
+
+        # Yumurta: Pamuk yumurtadaysa animator kare göndermez, ekranda yumurta durur  ← YENİ (yumurta)
+        self.egg = EggController(ASSETS_DIR / "egg", self.window, self._pet_state())
+        self.egg.hatched.connect(self._on_egg_hatched)
+        if self._pet_state().growth_stage == "egg":
+            self.animator.set_suspended(True)
 
         # Günlük görevleri yenile (yeni gün geldiyse)
         self._refresh_daily_quests_if_needed()
@@ -181,12 +185,13 @@ class HavenApp:
         if new_size != old_size:
             pet_dir = ASSETS_DIR / self.current_pet.folder_name
             self._persist_pet_state()
-            self.current_pet = load_pet(pet_dir, size_override=new_size)
+            self.current_pet = self._load_pet_for_stage(pet_dir)          # ← YENİ (yumurta)
             self._apply_preferences_to_pet()
-            self.window.set_pet_size(new_size)
+            self.window.set_pet_size(self._draw_size())                  # ← YENİ (yumurta)
             self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
             self.animator.switch_pet(self.current_pet)
             self._restore_pet_state()
+            self._after_pet_reload()                                     # ← YENİ (yumurta)
         else:
             self._apply_preferences_to_pet()
 
@@ -204,15 +209,16 @@ class HavenApp:
 
         self._persist_pet_state()
 
-        self.current_pet = load_pet(pet_dir)
+        self.current_pet = self._load_pet_for_stage(pet_dir)          # ← YENİ (yumurta)
         new_size = self.current_pet.display_size
 
         if new_size != old_size:
-            self.window.set_pet_size(new_size)
+            self.window.set_pet_size(self._draw_size())                  # ← YENİ (yumurta)
             self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
 
         self.animator.switch_pet(self.current_pet)
         self._restore_pet_state()
+        self._after_pet_reload()                                         # ← YENİ (yumurta)
         self._place_burrow()                                       # ← YENİ (yuva): varsayılan yere
 
         self.user_settings.save()
@@ -297,8 +303,97 @@ class HavenApp:
 
     def toggle_sleep(self) -> None:
         """Kullanıcı uyut/uyandır dedi (tray, sağ tık menüsü, panel). Görev olayı da kaydedilir."""
+        if self.egg.is_active():                 # ← YENİ (yumurta): yumurta uyumaz
+            return
         self.animator.toggle_sleep()
         self._record_quest_event("sleep_toggle")
+        self._refresh_tray_menu()
+
+    # ---------------- büyüme / yumurta ----------------           ← YENİ (yumurta)
+
+    def _pet_state(self):
+        return self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+
+    def _load_pet_for_stage(self, pet_dir: Path) -> Pet:
+        """Pet'i yükle: resimler büyüme aşamasının boyunda çizilir,
+        display_size ise yetişkin (temel) boy olarak kalır. Ayarlar, tilki ve yuva
+        temel boyu kullanır; Pamuk'un penceresi _draw_size() boyundadır."""
+        stage = self.user_settings.settings.get_or_create_pet_state(pet_dir.name).growth_stage
+        pet = load_pet(pet_dir)
+        base = self.user_settings.settings.preferences.display_size or pet.display_size
+        draw = scaled_size(base, stage)
+        if draw != pet.display_size:
+            pet = load_pet(pet_dir, size_override=draw)
+        pet.display_size = base
+        return pet
+
+    def _draw_size(self) -> int:
+        """Pamuk'un ekrandaki boyu (aşamaya göre küçültülmüş)."""
+        return scaled_size(self.current_pet.display_size, self._pet_state().growth_stage)
+
+    def _after_pet_reload(self) -> None:
+        """Pet yeniden yüklendi (boyut değişti vb.): yumurtadaysa animator dursun,
+        yumurta yeni boya göre yeniden çizilsin."""
+        self.egg.set_state(self._pet_state())
+        if self._pet_state().growth_stage == "egg":
+            self.animator.stop()
+            self.animator.set_suspended(True)
+            self.egg.start()
+
+    def get_growth_stage(self) -> str:
+        return self._pet_state().growth_stage
+
+    def _on_egg_hatched(self) -> None:
+        """Kabuk kırıldı: yavru Pamuk çıkar, normal hayat başlar."""
+        state = self._pet_state()
+        state.growth_stage = "baby"
+        state.egg_warmth = 100.0
+        self.user_settings.save()
+        self.animator.set_suspended(False)
+        self.animator.start()
+        self.window.show_bubble("💕", duration_ms=2500)
+        self.fox.start()
+        self._refresh_tray_menu()
+
+    def restart_from_egg(self) -> None:
+        """'🥚 Baştan başla': Pamuk yumurtaya döner. Envanter, seri ve istatistikler kalır."""
+        answer = QMessageBox.question(
+            None, "Haven",
+            "Pamuk yumurtaya dönsün mü?\n\nBüyümesi baştan başlar. "
+            "Envanter, seri ve tilki istatistikleri kalır.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        state = self._pet_state()
+        state.growth_stage = "egg"
+        state.egg_warmth = 0.0
+        state.care_points = 0
+
+        # Olan biteni durdur: tilki gitsin, yuvadaysa çıksın, bant kalksın
+        self.fox.stop()
+        if self.burrow.is_occupied():
+            self.burrow.set_occupied(False)
+        self.window.clear_bandage()
+
+        # Pet'i yumurta boyunda yeniden yükle
+        pet_dir = ASSETS_DIR / self.current_pet.folder_name
+        self._persist_pet_state()
+        self.current_pet = self._load_pet_for_stage(pet_dir)
+        self._apply_preferences_to_pet()
+        self.window.set_pet_size(self._draw_size())
+        self.animator.set_suspended(True)        # tavşan karesi bir an bile görünmesin
+        self.animator.switch_pet(self.current_pet)
+        self._restore_pet_state()
+        self.animator.set_hunger(80.0)
+        self._after_pet_reload()
+
+        self._show_burrow()
+        self.window.show()
+        self.window.raise_()
+        self.user_settings.save()
         self._refresh_tray_menu()
 
     # ---------------- state persist ----------------
@@ -729,6 +824,9 @@ class HavenApp:
         }
 
     def _on_pet_clicked(self) -> None:
+        if self.egg.is_active():                 # ← YENİ (yumurta): yumurtaya tıklamak ısıtır
+            self.egg.on_click()
+            return
         self.animator.trigger_behavior("happy_jump")
 
     def _on_bubble_requested(self, emoji: str) -> None:
@@ -740,7 +838,7 @@ class HavenApp:
         prefs = self.user_settings.settings.preferences
         if prefs.cursor_tracking_enabled is False:
             return
-        if not self.window.isVisible():
+        if not self.window.isVisible() or self.egg.is_active():   # ← (yumurta)
             return
         cursor_pos = QCursor.pos()
         pet_center_x = self.window.x() + self.window.width() // 2
@@ -761,18 +859,29 @@ class HavenApp:
 
         menu.addSeparator()
 
-        if self.animator.is_sleeping():
-            sleep_action = QAction("🌞 Uyandır", menu)
+        if self.egg.is_active():
+            # ↓ YENİ (yumurta): yumurtadayken sadece ısınma durumu
+            warmth_action = QAction(f"🥚 Yumurta: %{self.egg.warmth():.0f} ısındı", menu)
+            warmth_action.setEnabled(False)
+            menu.addAction(warmth_action)
         else:
-            sleep_action = QAction("💤 Uyut", menu)
-        sleep_action.triggered.connect(self.toggle_sleep)
-        menu.addAction(sleep_action)
+            if self.animator.is_sleeping():
+                sleep_action = QAction("🌞 Uyandır", menu)
+            else:
+                sleep_action = QAction("💤 Uyut", menu)
+            sleep_action.triggered.connect(self.toggle_sleep)
+            menu.addAction(sleep_action)
 
-        # ↓ YENİ (tilki): test için tilkiyi hemen çağır
-        fox_action = QAction("🦊 Tilkiyi çağır", menu)
-        fox_action.setEnabled(not self.fox.is_active())
-        fox_action.triggered.connect(self.fox.summon_now)
-        menu.addAction(fox_action)
+            # ↓ YENİ (tilki): test için tilkiyi hemen çağır
+            fox_action = QAction("🦊 Tilkiyi çağır", menu)
+            fox_action.setEnabled(not self.fox.is_active())
+            fox_action.triggered.connect(self.fox.summon_now)
+            menu.addAction(fox_action)
+
+            # ↓ YENİ (yumurta): büyümeyi baştan başlat
+            egg_action = QAction("🥚 Baştan başla", menu)
+            egg_action.triggered.connect(self.restart_from_egg)
+            menu.addAction(egg_action)
 
         menu.addSeparator()
 
@@ -803,11 +912,14 @@ class HavenApp:
         if pet_dir.name == self.current_pet.folder_name:
             return
         self._persist_pet_state()
-        new_pet = load_pet(pet_dir)
-        self.current_pet = new_pet
-        self.window.set_pet_size(new_pet.display_size)
-        self.animator.switch_pet(new_pet)
+        self.egg.stop()                                              # ← YENİ (yumurta)
+        self.current_pet = self._load_pet_for_stage(pet_dir)            # ← YENİ (yumurta)
+        self._apply_preferences_to_pet()
+        self.window.set_pet_size(self._draw_size())
+        self.animator.set_suspended(False)
+        self.animator.switch_pet(self.current_pet)
         self._restore_pet_state()
+        self._after_pet_reload()
         self._refresh_daily_quests_if_needed()
         icon_path = self.current_pet_icon_path()
         if icon_path:
@@ -830,8 +942,11 @@ class HavenApp:
     def run(self) -> int:
         self._show_burrow()          # ← YENİ (yuva): önce yuva, sonra Pamuk (Pamuk önde dursun)
         self.window.show()
-        self.animator.start()
-        self.fox.start()                                          # ← YENİ (tilki)
+        if self._pet_state().growth_stage == "egg":              # ← YENİ (yumurta)
+            self.egg.start()         # tilki ve Pamuk'un motoru yumurta çatlayınca başlar
+        else:
+            self.animator.start()
+            self.fox.start()                                      # ← YENİ (tilki)
         return self.qt_app.exec()
 
 

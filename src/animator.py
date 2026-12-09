@@ -108,6 +108,8 @@ class Animator(QObject):
         # Tilkiden kaçma                                                  ← YENİ (tilki)
         self._is_escaping: bool = False
         self._stunned_until_ms: int = -1          # tilki yakaladıktan sonra sersemlik
+        # Askıya alma: yumurta aşamasında Pamuk'un kareleri ekrana gönderilmez  ← YENİ (yumurta)
+        self._suspended: bool = False
 
         # Açlık — dışarıdan set edilir (user_settings.py yükler)
         self._hunger: float = 80.0
@@ -538,7 +540,16 @@ class Animator(QObject):
         self._current_frame_index += 1
         self._show_current_frame()
 
+    def set_suspended(self, suspended: bool) -> None:
+        """Yumurta aşamasında True: animator hiçbir kare göndermez (ekranda yumurta var)."""   # ← YENİ (yumurta)
+        self._suspended = suspended
+
+    def is_suspended(self) -> bool:
+        return self._suspended
+
     def _emit_current_frame(self, pixmap: QPixmap) -> None:
+        if self._suspended:                # ← YENİ (yumurta)
+            return
         self.frame_changed.emit(pixmap, self._facing_left)
 
     # ---------------- fare takibi ----------------

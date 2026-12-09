@@ -36,6 +36,10 @@ class PetState:
     fox_outran_count: int = 0          # tilki yetişemeyip kaç kez vazgeçti
     fox_safe_streak: int = 0           # üst üste kaç kez yakalanmadan kurtuldu
     fox_best_safe_streak: int = 0      # en uzun kurtulma serisi
+    # Büyüme                                                ← YENİ (yumurta)
+    growth_stage: str = "adult"        # "egg" / "baby" / "teen" / "adult" (eski kayıtlar yetişkin)
+    egg_warmth: float = 0.0            # yumurtanın ısınması, 0-100
+    care_points: int = 0               # bakım puanı (büyüme için, sonraki adım)
 
 
 @dataclass
@@ -65,7 +69,8 @@ class UserSettings:
 
     def get_or_create_pet_state(self, folder_name: str) -> PetState:
         if folder_name not in self.pet_states:
-            self.pet_states[folder_name] = PetState(last_saved_ts=time.time())
+            # İlk kez açılıyor: Pamuk yumurta olarak başlar          ← YENİ (yumurta)
+            self.pet_states[folder_name] = PetState(last_saved_ts=time.time(), growth_stage="egg")
         return self.pet_states[folder_name]
 
 
