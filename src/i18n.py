@@ -45,6 +45,18 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "fox.tip.3": "↔️  Yuva tilkinin geldiği taraftaysa Pamuk oraya koşmaz, ters yöne kaçar.",
         "fox.tip.4": "💤  Uyuyan Pamuk tilkiyi geç fark eder ve yuvaya kaçamaz.",
         "fox.tip.5": "🩹  Yakalanırsa 1–3 yem çalınır ve açlık 10 düşer. Yem vermek yara bandını kaldırır.",
+        # Büyüme (Ana sekme)
+        "growth.title": "🌱 Büyüme",
+        "growth.stage.egg": "🥚 Yumurta",
+        "growth.stage.baby": "🐣 Yavru",
+        "growth.stage.teen": "🐰 Genç",
+        "growth.stage.adult": "🐇 Yetişkin",
+        "growth.egg_info": "Isınma: %{pct} · Üstüne tıklayarak ısıtabilirsin",
+        "growth.points": "Bakım puanı: {points} / {need}  →  {next}",
+        "growth.adult": "Tamamen büyüdü 🎉",
+        "growth.paused": "⚠️ Çok aç, büyüme durdu. Önce besle.",
+        "growth.hint": "Yem +{feed} · Görev +{quest} · Günlük sepet +{daily} · Tilkiden kurtulmak +{fox}",
+        "status.egg": "🥚 Yumurtada",
     },
     "en": {
         "tab.main": "🐾  Home",
@@ -77,6 +89,18 @@ STRINGS: Dict[str, Dict[str, str]] = {
         "fox.tip.3": "↔️  If the burrow is on the fox's side, she won't run toward it and flees the other way.",
         "fox.tip.4": "💤  A sleeping Pamuk notices the fox late and can't reach the burrow.",
         "fox.tip.5": "🩹  If she's caught, 1–3 snacks are stolen and hunger drops by 10. Feeding her removes the bandage.",
+        # Growth (Home tab)
+        "growth.title": "🌱 Growth",
+        "growth.stage.egg": "🥚 Egg",
+        "growth.stage.baby": "🐣 Baby",
+        "growth.stage.teen": "🐰 Teen",
+        "growth.stage.adult": "🐇 Adult",
+        "growth.egg_info": "Warmth: {pct}% · Click the egg to warm it up",
+        "growth.points": "Care points: {points} / {need}  →  {next}",
+        "growth.adult": "Fully grown 🎉",
+        "growth.paused": "⚠️ Too hungry, growth paused. Feed her first.",
+        "growth.hint": "Feed +{feed} · Quest +{quest} · Daily basket +{daily} · Escape the fox +{fox}",
+        "status.egg": "🥚 In the egg",
     },
 }
 

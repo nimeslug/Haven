@@ -17,6 +17,8 @@ from PySide6.QtGui import QFont
 
 from inventory import FOODS, seconds_until_next_daily, can_claim_daily_reward
 from quests import get_template_by_key
+from i18n import t                                          # ← YENİ (büyüme)
+from growth import STAGES, GROW_AT, CARE_POINTS             # ← YENİ (büyüme)
 
 
 # Davranış adlarının panelde görünen karşılıkları.
@@ -169,6 +171,9 @@ class MainTab(QWidget):
 
         layout.addWidget(status_box)
 
+        # ---- Büyüme kutusu ----                                 ← YENİ (büyüme)
+        layout.addWidget(self._build_growth_box())
+
         # ---- Görevler kutusu ----
         quests_box = QFrame()
         quests_box.setObjectName("questsBox")
@@ -320,6 +325,111 @@ class MainTab(QWidget):
 
         layout.addLayout(grid)
         layout.addStretch()
+
+    # ---------------- büyüme ----------------                  ← YENİ (büyüme)
+
+    def _build_growth_box(self) -> QFrame:
+        box = QFrame()
+        box.setObjectName("growthBox")
+        box.setStyleSheet(self._box_style("growthBox", "#f3f8ff", "#cfe0f5"))
+        gl = QVBoxLayout(box)
+        gl.setContentsMargins(14, 12, 14, 12)
+        gl.setSpacing(8)
+
+        title = QLabel(t("growth.title"))
+        title.setStyleSheet("font-size: 13px; font-weight: 700; color: #3a6ea5;")
+        gl.addWidget(title)
+
+        # Aşamalar: 🥚 → 🐣 → 🐰 → 🐇 (şu anki vurgulu)
+        stage_row = QHBoxLayout()
+        stage_row.setSpacing(6)
+        self._stage_labels = {}
+        for i, stage in enumerate(STAGES):
+            if i > 0:
+                arrow = QLabel("→")
+                arrow.setStyleSheet("font-size: 12px; color: #b0bccb;")
+                stage_row.addWidget(arrow)
+            lbl = QLabel(t(f"growth.stage.{stage}"))
+            stage_row.addWidget(lbl)
+            self._stage_labels[stage] = lbl
+        stage_row.addStretch()
+        gl.addLayout(stage_row)
+
+        self._growth_bar = QProgressBar()
+        self._growth_bar.setMinimum(0)
+        self._growth_bar.setMaximum(100)
+        self._growth_bar.setTextVisible(False)
+        self._growth_bar.setFixedHeight(12)
+        self._growth_bar.setStyleSheet(self._growth_bar_style("#5b9bd5"))
+        gl.addWidget(self._growth_bar)
+
+        self._growth_info_label = QLabel("")
+        self._growth_info_label.setStyleSheet("font-size: 12px; color: #4a5a6a;")
+        self._growth_info_label.setWordWrap(True)
+        gl.addWidget(self._growth_info_label)
+
+        hint = QLabel(t("growth.hint", feed=CARE_POINTS["feed"], quest=CARE_POINTS["quest"],
+                        daily=CARE_POINTS["daily"], fox=CARE_POINTS["fox_safe"]))
+        hint.setStyleSheet("font-size: 10px; color: #8a9aaa;")
+        hint.setWordWrap(True)
+        gl.addWidget(hint)
+        return box
+
+    @staticmethod
+    def _growth_bar_style(color: str) -> str:
+        return f"""
+            QProgressBar {{
+                background: #dde8f5;
+                border-radius: 6px;
+                border: none;
+            }}
+            QProgressBar::chunk {{
+                background: {color};
+                border-radius: 6px;
+            }}
+        """
+
+    def _refresh_growth(self) -> None:
+        info = self.haven_app.get_growth_info()
+        stage = info["stage"]
+        current = STAGES.index(stage) if stage in STAGES else len(STAGES) - 1
+
+        # Aşama etiketleri: geçmiş yeşil, şimdiki vurgulu, gelecek soluk
+        for i, s in enumerate(STAGES):
+            lbl = self._stage_labels[s]
+            if i < current:
+                lbl.setStyleSheet("font-size: 12px; color: #6a9a6a;")
+            elif i == current:
+                lbl.setStyleSheet("font-size: 13px; font-weight: 700; color: #2f5f95; "
+                                  "background: #dbe9fa; border-radius: 6px; padding: 2px 6px;")
+            else:
+                lbl.setStyleSheet("font-size: 12px; color: #b0bccb;")
+
+        if stage == "egg":
+            pct = int(info["egg_warmth"])
+            self._growth_bar.setRange(0, 100)
+            self._growth_bar.setValue(pct)
+            self._growth_bar.setStyleSheet(self._growth_bar_style("#f0b860"))
+            self._growth_info_label.setText(t("growth.egg_info", pct=pct))
+        elif info["points_to_grow"] is None:
+            self._growth_bar.setRange(0, 1)
+            self._growth_bar.setValue(1)
+            self._growth_bar.setStyleSheet(self._growth_bar_style("#8BC34A"))
+            self._growth_info_label.setText(t("growth.adult"))
+        else:
+            need = info["points_to_grow"]
+            # Çubuk bu aşamanın başından sonuna (örn. genç: 100 → 250)
+            start = GROW_AT.get(STAGES[current - 1], 0) if current > 1 else 0
+            self._growth_bar.setRange(start, need)
+            self._growth_bar.setValue(max(start, min(need, info["care_points"])))
+            next_label = t(f"growth.stage.{info['next_stage']}")
+            if info["paused"]:
+                self._growth_bar.setStyleSheet(self._growth_bar_style("#c0c8d0"))
+                self._growth_info_label.setText(t("growth.paused"))
+            else:
+                self._growth_bar.setStyleSheet(self._growth_bar_style("#5b9bd5"))
+                self._growth_info_label.setText(
+                    t("growth.points", points=info["care_points"], need=need, next=next_label))
 
     # ---------------- görevler ----------------
 
@@ -489,13 +599,16 @@ class MainTab(QWidget):
 
     def _refresh_status(self) -> None:
         self._refresh_quests()
+        self._refresh_growth()                                   # ← YENİ (büyüme)
 
         animator = self.haven_app.animator
         window = self.haven_app.window
         inventory = self.haven_app.inventory
 
         # Durum
-        if animator.is_sleeping():
+        if self.haven_app.egg.is_active():                       # ← YENİ (büyüme)
+            status = t("status.egg")
+        elif animator.is_sleeping():
             status = "💤 Uyuyor"
         elif animator._is_walking:
             direction = "sola" if animator._walk_direction == -1 else "sağa"
