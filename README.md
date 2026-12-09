@@ -2,9 +2,9 @@
 
 ![Pamuk on the desktop](docs/bunny.png)
 
-> A cozy desktop companion: meet **Pamuk**, a pixel-art bunny who lives on your screen, roams around, digs for snacks, naps, reacts to your cursor and has to watch out for a sneaky fox.
+> A cozy desktop companion: meet **Pamuk**, a pixel-art bunny who hatches from an egg, grows up with your care, roams your screen, digs for snacks, naps, and has to watch out for a sneaky fox.
 
-Haven is a Windows desktop pet built with Python and PySide6. Pamuk lives in a transparent, always-on-top window. You feed her, complete daily quests and keep a streak going, and a tabbed control panel lets you tune how she behaves. Every few minutes a fox shows up and tries to catch her, so keep an eye out and click it away before it pounces.
+Haven is a Windows desktop pet built with Python and PySide6. Pamuk lives in a transparent, always-on-top window. She starts life as an egg, hatches into a tiny bunny and grows up as you feed her, finish daily quests and keep her safe. Every few minutes a fox shows up and tries to catch her, so click it away or make sure her burrow is close by.
 
 ## 🐰 Meet Pamuk
 
@@ -23,33 +23,45 @@ Haven is a Windows desktop pet built with Python and PySide6. Pamuk lives in a t
   </tr>
 </table>
 
-## 🦊 ...and the fox
+## 🥚 ...her egg, her burrow and the fox
 
 <table>
   <tr>
-    <td align="center"><img src="assets/fox/fox_idle.png" height="90" alt="Watching"><br><sub>Watching</sub></td>
-    <td align="center"><img src="assets/fox/fox_sneak_1.png" height="90" alt="Sneaking"><br><sub>Sneaking</sub></td>
-    <td align="center"><img src="assets/fox/fox_run_1.png" height="90" alt="Chasing"><br><sub>Chasing</sub></td>
+    <td align="center"><img src="assets/egg/egg_idle.png" height="90" alt="Egg"><br><sub>Egg</sub></td>
+    <td align="center"><img src="assets/egg/egg_crack_3.png" height="90" alt="About to hatch"><br><sub>About to hatch</sub></td>
+    <td align="center"><img src="assets/burrow/burrow_peek.png" height="70" alt="Hiding in the burrow"><br><sub>Hiding in the burrow</sub></td>
+    <td align="center"><img src="assets/fox/fox_sneak_1.png" height="80" alt="Sneaking fox"><br><sub>Sneaking</sub></td>
+    <td align="center"><img src="assets/fox/fox_run_1.png" height="80" alt="Chasing fox"><br><sub>Chasing</sub></td>
   </tr>
 </table>
 
 ## ✨ Features
 
+### Growing up
+- 🥚 **Starts as an egg** that warms up on its own (about 10 minutes); clicking it warms it faster. It wobbles more and more, cracks appear, and then it hatches.
+- 🐣 **Baby → 🐰 Teen → 🐇 Adult**: Pamuk grows with care points from feeding (+5), quests (+15), the daily basket (+10) and escaping the fox (+5). She gets bigger at each stage.
+- ⚠️ **Growth pauses** while she's starving, so keep her fed
+- 🚫 Babies can't dig yet; that comes with being a teen
+- 🔁 **Start over** from the right-click menu to raise her again from an egg (inventory and stats are kept)
+
 ### Pamuk the bunny
 - 🫧 **Alive when idle**: gentle breathing float, blinking, ear wiggles, yawns and look-arounds
 - 🐾 **Hop-based walking** with direction-aware sprites
 - 🗺️ **Roams the screen**: choose whether she stays on one line, wanders the bottom half (default) or uses the whole screen
+- 📍 **Remembers where you left her** between sessions
 - ⛏️ **Digging**: every now and then she digs in the dirt, and sometimes pops up with a snack
 - 👀 **Cursor awareness**: turns toward your cursor, looks up or down, and hops away if you get too close
 - 💤 **Naps** after a period of inactivity
 - ❤️ **Click** her for a happy jump, **drag** her anywhere on screen
 - 💬 **Emoji speech bubbles** for moods, finds and reactions
 
-### The fox 🦊
+### The fox 🦊 and the burrow 🕳️
 - 🐾 **Sneaks in** from the edge of the screen every few minutes and creeps up on Pamuk
-- 🏃 **Chases and pounces**: Pamuk spots it and runs, slipping up or down when she's cornered. A sleeping Pamuk doesn't notice until it's too late.
+- 🏃 **Chases and pounces**: Pamuk spots it and runs. A sleeping Pamuk doesn't notice until it's too late.
+- 🕳️ **Burrow**: a little burrow sits on your desktop; drag it wherever you like. If the way is clear, Pamuk runs into it and hides while the fox sniffs around and gives up.
 - 🖱️ **Click the fox** to scare it off and save her
-- 🩹 **If it catches her**: it steals 1–3 snacks from the inventory and her hunger drops by 10. She flashes red, a few cartoon blood drops fall, she's dazed for a moment and keeps a bandage until you feed her.
+- 🩹 **If it catches her**: it steals 1–3 snacks and her hunger drops by 10. She flashes red, a few cartoon blood drops fall, she's dazed for a moment and keeps a bandage until you feed her.
+- 📊 **Fox tab**: times caught, rescued, hidden and outran, plus a safe streak and your best streak
 
 ### Care & progression
 - 🥕 **Hunger** (0–100) that drops over time and changes her mood (full, normal, hungry, starving). Hungry bunnies ask for food with bubbles.
@@ -62,16 +74,17 @@ Haven is a Windows desktop pet built with Python and PySide6. Pamuk lives in a t
 
 ### Control panel
 Open it from the tray icon or by right-clicking Pamuk.
-- 🐾 **Main**: status, today's quests, hunger bar with feeding buttons and cooldown, inventory summary, quick commands, rename your bunny
+- 🐾 **Main**: status, growth progress, today's quests, hunger bar with feeding buttons and cooldown, inventory summary, quick commands, rename your bunny
 - ⚙️ **Settings**: sliders and toggles for walk frequency, roaming area, nap timer, bubble frequency, hunger speed, size, cursor tracking and fleeing, plus a reset button
 - 🎒 **Inventory**: detailed food cards, daily basket, streak tracker and tips
+- 🦊 **Fox**: encounter stats, safe streak and tips
 - ℹ️ **About**: a full how-to-play guide
 - 🌐 **TR / EN** language switch at the bottom of the sidebar (English translation in progress)
 
 ### Under the hood
 - 🪟 **Transparent overlay** using Windows layered windows with color-key transparency
 - 📥 **System tray** integration (show/hide, sleep/wake, control panel, quit)
-- 💾 **Persistent state**: hunger, inventory, streak, quests and settings are saved to a local `user_settings.json`
+- 💾 **Persistent state**: growth, hunger, inventory, streak, quests, fox stats, positions and settings are saved to a local `user_settings.json`
 - 🔌 **Data-driven pets**: sprites and behaviors live in `assets/<pet>/pet.json`, so new behaviors need no animation code
 
 ## 🚀 Getting Started
@@ -100,9 +113,10 @@ python src\main.py
 
 | Action | Result |
 |---|---|
+| Click the egg | Warms it up a little faster |
 | Left-click Pamuk | Happy jump ❤️ (and a chance to find food) |
-| Left-click + drag | Move her around |
-| Right-click Pamuk | Menu: control panel, sleep/wake, summon the fox, quit |
+| Left-click + drag | Move her (or the burrow) around |
+| Right-click Pamuk | Menu: control panel, sleep/wake, summon the fox, start over, quit |
 | Click the fox | It runs away and Pamuk is safe |
 | Tray icon left-click | Show / hide |
 | Tray icon right-click | All controls |
@@ -114,13 +128,18 @@ python src\main.py
 Haven/
 ├── assets/
 │   ├── bunny/              # Pamuk's sprites and pet.json (behaviors, timings)
+│   ├── egg/                # Egg frames (wobble, cracks, hatched shell)
+│   ├── burrow/             # The burrow (empty, and with Pamuk's ears peeking out)
 │   └── fox/                # The fox's sprites
 ├── docs/                   # README images
 ├── src/
-│   ├── main.py             # App entry point: wiring, tray, quests, rewards, fox outcomes
+│   ├── main.py             # App entry point: wiring, tray, quests, rewards, fox, growth
 │   ├── animator.py         # Animation & behavior engine (idle, walk, sleep, dig, escape)
 │   ├── overlay.py          # Transparent draggable window, speech bubbles, hurt effects
-│   ├── fox.py              # The fox: sneaking, chasing, pouncing
+│   ├── egg.py              # The egg: warming up, wobbling, cracking, hatching
+│   ├── growth.py           # Growth stages, sizes and care points
+│   ├── fox.py              # The fox: sneaking, chasing, pouncing, sniffing the burrow
+│   ├── burrow.py           # Pamuk's draggable burrow
 │   ├── pet_loader.py       # Loads a pet from its assets folder
 │   ├── inventory.py        # Foods, daily basket, streaks, random finds
 │   ├── quests.py           # Daily quest pool, progress and rounds
@@ -134,7 +153,7 @@ Haven/
 
 ## 🎨 Art
 
-Pamuk's sprites were generated with ChatGPT in a single session to keep the style consistent, then cleaned up by hand. The fox was drawn pixel by pixel in code. Every frame goes through `tools/clean_alpha.py`, which turns soft, semi-transparent edges into crisp pixels so they render cleanly on the color-keyed window:
+Pamuk's sprites were generated with ChatGPT in a single session to keep the style consistent, then cleaned up by hand. The egg, the burrow and the fox were drawn pixel by pixel in code. Every frame goes through `tools/clean_alpha.py`, which turns soft, semi-transparent edges into crisp pixels so they render cleanly on the color-keyed window:
 
 ```powershell
 pip install pillow
@@ -152,7 +171,8 @@ python tools\clean_alpha.py assets\bunny dig_1.png dig_2.png
 - [x] Digging for food
 - [x] Roaming freely around the screen
 - [x] A sneaky fox that chases Pamuk and steals snacks
-- [ ] Fox frequency setting (often / sometimes / rarely / off)
+- [x] A burrow to hide in, and fox stats
+- [x] Hatching from an egg and growing up with care
 - [ ] Full English translation of the panel
 - [ ] Appearance, chat and reminder tabs
 - [ ] Standalone `.exe` build
