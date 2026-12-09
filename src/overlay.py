@@ -40,6 +40,10 @@ def _make_window_transparent_windows(hwnd: int) -> None:
 
 CLICK_DRAG_THRESHOLD = 5
 
+# Pencerenin üstünde boş pay: Pamuk zıplarken kulakları pencerenin dışına taşıp
+# kesilmesin. Pamuk her zaman pencerenin alt kısmındaki kareye çizilir.
+JUMP_HEADROOM_PX = 64
+
 # ---------------- yara efektleri ----------------
 EFFECT_TICK_MS = 40              # efekt animasyonu güncelleme aralığı
 HURT_FLASH_MS = 700              # kırmızı yanıp sönme + sarsılma süresi
@@ -123,7 +127,9 @@ class BubbleWindow(QWidget):
             x = pet_geo.left() - w // 2
         else:
             x = pet_geo.right() - w // 2
-        y = pet_geo.top() - h + 10
+        # Pencerenin üstündeki zıplama payını atla (yoksa baloncuk havada kalır)
+        top = pet_geo.top() + getattr(near_widget, "_headroom", 0)
+        y = top - h + 10
         self.move(x, y)
 
         self.show()
@@ -147,7 +153,8 @@ class OverlayWindow(QWidget):
             | Qt.WindowType.Tool
             | Qt.WindowType.NoDropShadowWindowHint
         )
-        self.resize(size, size)
+        self._headroom = JUMP_HEADROOM_PX
+        self.resize(size, size + self._headroom)
         self.setMouseTracking(True)
 
         self._size = size
@@ -188,6 +195,12 @@ class OverlayWindow(QWidget):
             hwnd = int(self.winId())
             _make_window_transparent_windows(hwnd)
             self._native_transparency_applied = True
+
+    def set_pet_size(self, size: int) -> None:
+        """Pamuk'un boyutu değişti: pencereyi üstteki zıplama payıyla birlikte boyutlandır."""
+        self._size = size
+        self.resize(size, size + self._headroom)
+        self.update()
 
     def set_menu_builder(self, builder) -> None:
         self._menu_builder = builder
@@ -258,7 +271,7 @@ class OverlayWindow(QWidget):
         """Pamuk'un görünen (opak) piksellerinin pencere içindeki dikdörtgeni."""
         pix = self._pixmap
         x = (self.width() - pix.width()) // 2
-        y = (self.height() - pix.height()) // 2 + self._y_offset
+        y = self._headroom + (self._size - pix.height()) // 2 + self._y_offset
 
         key = pix.cacheKey()
         r = self._opaque_rect_cache.get(key)
@@ -439,8 +452,9 @@ class OverlayWindow(QWidget):
             if (self._hurt_elapsed // HURT_FLASH_BLINK_MS) % 2 == 0:
                 pix = self._tinted(pix)
 
+        # Pamuk alttaki kareye çizilir; üstteki pay zıplarken kulaklar için
         x = (self.width() - pix.width()) // 2 + shake_x
-        y = (self.height() - pix.height()) // 2 + self._y_offset
+        y = self._headroom + (self._size - pix.height()) // 2 + self._y_offset
         painter.drawPixmap(x, y, pix)
 
         # Efektler (hepsi tamamen opak pikseller: renk anahtarında hale çıkmaz)

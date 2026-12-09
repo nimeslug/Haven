@@ -183,7 +183,7 @@ class HavenApp:
             self._persist_pet_state()
             self.current_pet = load_pet(pet_dir, size_override=new_size)
             self._apply_preferences_to_pet()
-            self.window.resize(new_size, new_size)
+            self.window.set_pet_size(new_size)
             self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
             self.animator.switch_pet(self.current_pet)
             self._restore_pet_state()
@@ -208,7 +208,7 @@ class HavenApp:
         new_size = self.current_pet.display_size
 
         if new_size != old_size:
-            self.window.resize(new_size, new_size)
+            self.window.set_pet_size(new_size)
             self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
 
         self.animator.switch_pet(self.current_pet)
@@ -744,7 +744,7 @@ class HavenApp:
             return
         cursor_pos = QCursor.pos()
         pet_center_x = self.window.x() + self.window.width() // 2
-        pet_center_y = self.window.y() + self.window.height() // 2
+        pet_center_y = self.window.y() + self.window.height() - self.window.width() // 2   # Pamuk'un çizildiği karenin ortası
         self.animator.face_toward_cursor(
             cursor_pos.x(), cursor_pos.y(),
             pet_center_x, pet_center_y
@@ -805,7 +805,7 @@ class HavenApp:
         self._persist_pet_state()
         new_pet = load_pet(pet_dir)
         self.current_pet = new_pet
-        self.window.resize(new_pet.display_size, new_pet.display_size)
+        self.window.set_pet_size(new_pet.display_size)
         self.animator.switch_pet(new_pet)
         self._restore_pet_state()
         self._refresh_daily_quests_if_needed()
