@@ -22,7 +22,10 @@ from overlay import OverlayWindow, HURT_STUN_MS
 from fox import FoxController                              # ← YENİ (tilki)
 from burrow import BurrowWindow                            # ← YENİ (yuva)
 from egg import EggController                              # ← YENİ (yumurta)
-from growth import scaled_size                             # ← YENİ (yumurta)
+from growth import (                                       # ← YENİ (yumurta, büyüme)
+    scaled_size, care_points_for, points_to_grow, next_stage, blocked_behaviors,
+    GROWTH_HUNGER_MIN, STAGE_EMOJI,
+)
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
 from i18n import set_language, get_language                # ← YENİ
@@ -76,6 +79,7 @@ class HavenApp:
         self.egg.hatched.connect(self._on_egg_hatched)
         if self._pet_state().growth_stage == "egg":
             self.animator.set_suspended(True)
+        self.animator.blocked_behaviors = blocked_behaviors(self._pet_state().growth_stage)  # ← (büyüme)
 
         # Günlük görevleri yenile (yeni gün geldiyse)
         self._refresh_daily_quests_if_needed()
@@ -357,6 +361,7 @@ class HavenApp:
         self._apply_preferences_to_pet()
         self.window.set_pet_size(self._draw_size())
         self._move_feet_to(center_x, bottom)
+        self.animator.blocked_behaviors = blocked_behaviors(self._pet_state().growth_stage)  # ← (büyüme)
         self.animator.switch_pet(self.current_pet)
         self._restore_pet_state()
 
@@ -371,6 +376,56 @@ class HavenApp:
         self.window.show_bubble("💕", duration_ms=2500)
         self.fox.start()
         self._refresh_tray_menu()
+
+    # ---- bakım puanı ve büyüme ----                              ← YENİ (büyüme)
+
+    def _add_care_points(self, reason: str) -> None:
+        """Bakım yapıldı: yavru ya da gençse puan kazanır, yeterince olunca büyür.
+        Pamuk çok açken puan kazanılmaz (büyüme durur)."""
+        state = self._pet_state()
+        if points_to_grow(state.growth_stage) is None:      # yumurta ya da yetişkin
+            return
+        if self.animator.get_hunger() < GROWTH_HUNGER_MIN:
+            return
+        state.care_points += care_points_for(reason)
+        self.user_settings.save()
+        self._check_growth()
+
+    def _check_growth(self) -> None:
+        """Puan yettiyse bir sonraki aşamaya geç. Pamuk görünmüyorsa (yuvada, gizli)
+        bekler; bir sonraki bakımda ya da yuvadan çıkınca tekrar bakılır."""
+        state = self._pet_state()
+        need = points_to_grow(state.growth_stage)
+        if need is None or state.care_points < need:
+            return
+        if not self.window.isVisible() or self.fox.is_active():
+            return
+        new_stage = next_stage(state.growth_stage)
+        if new_stage is None:
+            return
+        state.growth_stage = new_stage
+        self.user_settings.save()
+        self.window.show_bubble("✨", duration_ms=900)
+        QTimer.singleShot(700, self._finish_growing)
+
+    def _finish_growing(self) -> None:
+        self._apply_stage_size()
+        stage = self._pet_state().growth_stage
+        self.window.show_bubble(f"🎉 {STAGE_EMOJI.get(stage, '')}", duration_ms=3000)
+        self._refresh_tray_menu()
+
+    def get_growth_info(self) -> dict:
+        """Panelin kullanacağı: aşama, puan, bir sonraki aşama için gereken puan."""
+        state = self._pet_state()
+        return {
+            "stage": state.growth_stage,
+            "egg_warmth": state.egg_warmth,
+            "care_points": state.care_points,
+            "points_to_grow": points_to_grow(state.growth_stage),
+            "next_stage": next_stage(state.growth_stage),
+            "paused": (points_to_grow(state.growth_stage) is not None
+                       and self.animator.get_hunger() < GROWTH_HUNGER_MIN),
+        }
 
     def restart_from_egg(self) -> None:
         """'🥚 Baştan başla': Pamuk yumurtaya döner. Envanter, seri ve istatistikler kalır."""
@@ -517,6 +572,7 @@ class HavenApp:
                 self.inventory.add(template.reward_food, template.reward_amount)
             quest["claimed"] = True
             self.window.show_bubble("🎉", duration_ms=2500)
+            self._add_care_points("quest")                 # ← YENİ (büyüme)
 
         # İlerleme değiştiyse (tamamlanmasa bile) kaydet
         self.user_settings.save()
@@ -524,6 +580,7 @@ class HavenApp:
     def on_pet_fed(self, food_key: str) -> None:
         """Panelden çağrılır: bir yem verildi."""
         self.window.clear_bandage()          # ← YENİ (tilki): yem yarayı iyileştirir
+        self._add_care_points("feed")        # ← YENİ (büyüme)
         self._record_quest_event("feed", food_key=food_key)
         self._record_quest_event("different_food", food_key=food_key)
 
@@ -608,6 +665,7 @@ class HavenApp:
         self.user_settings.save()
 
         self._record_quest_event("daily_claim")
+        self._add_care_points("daily")                     # ← YENİ (büyüme)
         return added
 
     # ---------------- panel ----------------
@@ -726,11 +784,14 @@ class HavenApp:
         self.window.hide()
         self.burrow.set_occupied(True)
         self._record_fox_outcome("hid")        # ← YENİ (istatistik)
+        self._add_care_points("fox_safe")      # ← YENİ (büyüme): Pamuk yuvada, büyüme çıkınca
 
     def _on_fox_left(self) -> None:
         """Tilki ekrandan çıktı: Pamuk yuvadaysa biraz bekleyip dışarı çıksın."""
         if self.burrow.is_occupied():
             QTimer.singleShot(1200, self._leave_burrow)
+        else:
+            QTimer.singleShot(800, self._check_growth)    # ← YENİ (büyüme): tilki varken büyüme bekler
 
     def _leave_burrow(self) -> None:
         if not self.burrow.is_occupied():
@@ -747,6 +808,7 @@ class HavenApp:
         self.window.raise_()
         self.animator.stun(0)                  # sersemlik/bekleme biter, normal hayat
         self.window.show_bubble("😌", duration_ms=2000)
+        QTimer.singleShot(2200, self._check_growth)   # ← YENİ (büyüme): yuvadayken büyümesi beklediyse
 
     def _place_window_initial(self) -> None:
         """Açılışta Pamuk'u (ya da yumurtayı) kaldığı yere koy; kayıt yoksa sağ alta."""
@@ -819,6 +881,7 @@ class HavenApp:
         """Pamuk tilkiden kurtuldu. reason: "rescued" / "outran" / "gone"."""
         if reason in ("rescued", "outran"):              # ← YENİ (istatistik)
             self._record_fox_outcome(reason)
+            self._add_care_points("fox_safe")            # ← YENİ (büyüme)
         if self.window.isVisible():
             self.window.show_bubble("😅", duration_ms=2000)
 

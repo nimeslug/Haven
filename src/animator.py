@@ -110,6 +110,9 @@ class Animator(QObject):
         self._stunned_until_ms: int = -1          # tilki yakaladıktan sonra sersemlik
         # Askıya alma: yumurta aşamasında Pamuk'un kareleri ekrana gönderilmez  ← YENİ (yumurta)
         self._suspended: bool = False
+        
+        # Büyüme aşamasının yapamadığı davranışlar (örn. yavru kazamaz)  ← YENİ (büyüme)
+        self.blocked_behaviors: set = set()
 
         # Açlık — dışarıdan set edilir (user_settings.py yükler)
         self._hunger: float = 80.0
@@ -511,7 +514,8 @@ class Animator(QObject):
     # ---------------- davranışlar ----------------
 
     def _start_random_behavior(self) -> None:
-        candidates = [b for b in self.pet.behaviors.values() if b.weight > 0]
+        candidates = [b for b in self.pet.behaviors.values()
+                      if b.weight > 0 and b.name not in self.blocked_behaviors]   # ← (büyüme)
         if not candidates:
             self._schedule_next_idle_event()
             return
