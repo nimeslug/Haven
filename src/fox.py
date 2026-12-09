@@ -41,7 +41,7 @@ SNEAK_FRAME_MS = 240              # sinsice yürüme karelerinin değişme hız�
 RUN_FRAME_MS = 110                # koşma karelerinin değişme hızı
 PAUSE_MS = 2500                   # Pamuk'un yanında ne kadar dursun
 
-FOX_WIDTH_RATIO = 1.8             # tilkinin genişliği = Pamuk boyutu × bu oran (Pamuk'tan büyük)
+FOX_WIDTH_RATIO = 2.3             # tilkinin genişliği = Pamuk boyutu × bu oran (Pamuk'tan büyük)
 STOP_DISTANCE_RATIO = 2.6         # Pamuk'a (Pamuk boyutu × bu oran) kadar yaklaşınca dur
 MIN_START_DISTANCE = 450          # tilkinin girdiği kenar Pamuk'a en az bu kadar uzak olsun
 MAX_SNEAK_MS = 20000              # sinsice yürüme en fazla bu kadar sürsün

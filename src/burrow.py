@@ -20,7 +20,7 @@ from PySide6.QtWidgets import QWidget
 from overlay import TRANSPARENT_COLOR, _make_window_transparent_windows
 
 
-BURROW_WIDTH_RATIO = 1.1        # yuvanın genişliği = Pamuk boyutu × bu oran
+BURROW_WIDTH_RATIO = 2.4       # yuvanın genişliği = Pamuk boyutu × bu oran
 DRAG_THRESHOLD = 5
 
 
