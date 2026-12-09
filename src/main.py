@@ -95,7 +95,7 @@ class HavenApp:
         self.window.activity_detected.connect(self.animator.notify_activity)
         self.window.walk_blocked.connect(self.animator.on_walk_blocked)
 
-        self._place_window_bottom_right()
+        self._place_window_initial()                               # ← YENİ: kaldığı yere
 
         # Yuva: ekranda duran, sürüklenebilen toprak yuva          ← YENİ (yuva)
         self.burrow = BurrowWindow(ASSETS_DIR / "burrow", self.current_pet.display_size)
@@ -345,6 +345,21 @@ class HavenApp:
     def get_growth_stage(self) -> str:
         return self._pet_state().growth_stage
 
+    def _apply_stage_size(self) -> None:
+        """Büyüme aşaması değişti: Pamuk'u yeni boyda yeniden yükle.
+        Ayaklarının ortası aynı yerde kalır (büyürken yerinden kaymasın).
+        Not: animator.switch_pet animator'u yeniden başlatır."""
+        geo = self.window.frameGeometry()
+        center_x, bottom = geo.center().x(), geo.bottom()
+        pet_dir = ASSETS_DIR / self.current_pet.folder_name
+        self._persist_pet_state()
+        self.current_pet = self._load_pet_for_stage(pet_dir)
+        self._apply_preferences_to_pet()
+        self.window.set_pet_size(self._draw_size())
+        self._move_feet_to(center_x, bottom)
+        self.animator.switch_pet(self.current_pet)
+        self._restore_pet_state()
+
     def _on_egg_hatched(self) -> None:
         """Kabuk kırıldı: yavru Pamuk çıkar, normal hayat başlar."""
         state = self._pet_state()
@@ -352,7 +367,7 @@ class HavenApp:
         state.egg_warmth = 100.0
         self.user_settings.save()
         self.animator.set_suspended(False)
-        self.animator.start()
+        self._apply_stage_size()                 # yumurta boyundan yavru boyuna (animator da başlar)
         self.window.show_bubble("💕", duration_ms=2500)
         self.fox.start()
         self._refresh_tray_menu()
@@ -378,15 +393,9 @@ class HavenApp:
             self.burrow.set_occupied(False)
         self.window.clear_bandage()
 
-        # Pet'i yumurta boyunda yeniden yükle
-        pet_dir = ASSETS_DIR / self.current_pet.folder_name
-        self._persist_pet_state()
-        self.current_pet = self._load_pet_for_stage(pet_dir)
-        self._apply_preferences_to_pet()
-        self.window.set_pet_size(self._draw_size())
+        # Pet'i yumurta boyunda yeniden yükle (ayakları aynı yerde kalsın)
         self.animator.set_suspended(True)        # tavşan karesi bir an bile görünmesin
-        self.animator.switch_pet(self.current_pet)
-        self._restore_pet_state()
+        self._apply_stage_size()
         self.animator.set_hunger(80.0)
         self._after_pet_reload()
 
@@ -419,6 +428,10 @@ class HavenApp:
         state.hunger = self.animator.get_hunger()
         state.last_fed_ts = self.animator.get_last_fed_wall_ts()
         state.last_saved_ts = time.time()
+        # Ekrandaki yeri: ayaklarının ortası                       ← YENİ
+        geo = self.window.frameGeometry()
+        state.pos_center_x = geo.center().x()
+        state.pos_bottom = geo.bottom()
         self.user_settings.save()
 
     # ---------------- görevler ----------------
@@ -734,6 +747,27 @@ class HavenApp:
         self.window.raise_()
         self.animator.stun(0)                  # sersemlik/bekleme biter, normal hayat
         self.window.show_bubble("😌", duration_ms=2000)
+
+    def _place_window_initial(self) -> None:
+        """Açılışta Pamuk'u (ya da yumurtayı) kaldığı yere koy; kayıt yoksa sağ alta."""
+        state = self._pet_state()
+        if state.pos_center_x is not None and state.pos_bottom is not None:
+            self._move_feet_to(state.pos_center_x, state.pos_bottom)
+        else:
+            self._place_window_bottom_right()
+
+    def _move_feet_to(self, center_x: int, bottom: int) -> None:
+        """Pencereyi, Pamuk'un ayaklarının ortası verilen noktaya gelecek şekilde taşı
+        (ekranın görünür alanının içinde kalsın)."""
+        w, h = self.window.width(), self.window.height()
+        x = center_x - w // 2
+        y = bottom - h + 1
+        screen = QGuiApplication.primaryScreen()
+        if screen is not None:
+            geo = screen.availableGeometry()
+            x = max(geo.left(), min(x, geo.right() - w))
+            y = max(geo.top(), min(y, geo.bottom() - h))
+        self.window.move(x, y)
 
     def _place_window_bottom_right(self) -> None:
         screen = QGuiApplication.primaryScreen()

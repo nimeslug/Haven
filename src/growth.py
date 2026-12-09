@@ -10,7 +10,7 @@ STAGES = ["egg", "baby", "teen", "adult"]
 
 # Ekrandaki boy: yetişkin boyunun yüzde kaçı
 STAGE_SCALE = {
-    "egg": 0.55,     # yumurta, yavrunun penceresine çizilir
+    "egg": 0.7,     # yumurta, yavrunun penceresine çizilir
     "baby": 0.55,
     "teen": 0.75,
     "adult": 1.0,

@@ -40,6 +40,9 @@ class PetState:
     growth_stage: str = "adult"        # "egg" / "baby" / "teen" / "adult" (eski kayıtlar yetişkin)
     egg_warmth: float = 0.0            # yumurtanın ısınması, 0-100
     care_points: int = 0               # bakım puanı (büyüme için, sonraki adım)
+    # Ekrandaki yeri: ayaklarının ortası (boy değişse de aynı yerde dursun)  ← YENİ
+    pos_center_x: Optional[int] = None
+    pos_bottom: Optional[int] = None
 
 
 @dataclass
