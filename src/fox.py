@@ -43,7 +43,7 @@ SNEAK_FRAME_MS = 240              # sinsice yürüme karelerinin değişme hız�
 RUN_FRAME_MS = 110                # koşma karelerinin değişme hızı
 PAUSE_MS = 2500                   # Pamuk'un yanında ne kadar dursun
 
-FOX_WIDTH_RATIO = 2.3             # tilkinin genişliği = Pamuk boyutu × bu oran (Pamuk'tan büyük)
+FOX_WIDTH_RATIO = 2.0             # tilkinin genişliği = Pamuk boyutu × bu oran (Pamuk'tan büyük)
 STOP_DISTANCE_RATIO = 2.6         # Pamuk'a (Pamuk boyutu × bu oran) kadar yaklaşınca dur
 MIN_START_DISTANCE = 450          # tilkinin girdiği kenar Pamuk'a en az bu kadar uzak olsun
 MAX_SNEAK_MS = 20000              # sinsice yürüme en fazla bu kadar sürsün
@@ -128,7 +128,7 @@ class FoxController(QObject):
     """Tilkinin ne zaman geleceğini ve nasıl hareket edeceğini yöneten durum makinesi."""
 
     pet_caught = Signal()     # tilki Pamuk'u yakaladı
-    pet_escaped = Signal()    # Pamuk kurtuldu (tilki yetişemedi ya da tilkiye tıklandı)
+    pet_escaped = Signal(str) # Pamuk kurtuldu; sebep: "rescued" (tıklandı), "outran" (yetişemedi), "gone" (Pamuk gizlendi)
     pet_hid = Signal()        # Pamuk yuvaya girdi
     fox_left = Signal()       # tilki ekrandan çıktı
 
@@ -462,7 +462,7 @@ class FoxController(QObject):
 
         # Pamuk gizlendiyse kovalamanın anlamı yok
         if not self._pet_window.isVisible():
-            self._end_chase()
+            self._end_chase("gone")
             return True
 
         fw, fh = self._fox_size()
@@ -505,7 +505,7 @@ class FoxController(QObject):
 
         if self._chase_elapsed >= CHASE_MAX_MS:
             self._apply_position()
-            self._end_chase()
+            self._end_chase("outran")
             return True
 
         return False
@@ -631,10 +631,10 @@ class FoxController(QObject):
         self._bubble.show_emoji("😾", self.window, 1500)
         self._start_leaving()
 
-    def _end_chase(self) -> None:
-        """Pamuk kurtuldu: tilki gider."""
+    def _end_chase(self, reason: str) -> None:
+        """Pamuk kurtuldu: tilki gider. reason: "rescued" / "outran" / "gone"."""
         self._animator.stop_escape()
-        self.pet_escaped.emit()
+        self.pet_escaped.emit(reason)
         self._start_leaving()
 
     def _start_leaving(self) -> None:
@@ -672,7 +672,10 @@ class FoxController(QObject):
 
     def _on_clicked(self) -> None:
         """Tilkiye tıklandı: hemen kaçar."""
-        if self._state in (FoxState.SNEAKING, FoxState.PAUSING, FoxState.SNIFFING):
+        if self._state in (FoxState.SNEAKING, FoxState.PAUSING):
+            self.pet_escaped.emit("rescued")    # saldırmadan kovaladın
             self._start_leaving()
+        elif self._state == FoxState.SNIFFING:
+            self._start_leaving()               # Pamuk zaten yuvada, ayrıca sayılmaz
         elif self._state in (FoxState.CHASING, FoxState.POUNCING):
-            self._end_chase()       # Pamuk'u kurtardın
+            self._end_chase("rescued")          # Pamuk'u kurtardın

@@ -617,6 +617,7 @@ class HavenApp:
         self.animator.stun(10 * 60 * 1000)     # içerideyken yürümesin, davranış yapmasın
         self.window.hide()
         self.burrow.set_occupied(True)
+        self._record_fox_outcome("hid")        # ← YENİ (istatistik)
 
     def _on_fox_left(self) -> None:
         """Tilki ekrandan çıktı: Pamuk yuvadaysa biraz bekleyip dışarı çıksın."""
@@ -670,6 +671,7 @@ class HavenApp:
 
         # Açlık cezası
         self.animator.set_hunger(self.animator.get_hunger() - FOX_HUNGER_PENALTY)
+        self._record_fox_outcome("caught")                # ← YENİ (istatistik)
         self._persist_pet_state()
 
         # Yara efektleri: Pamuk tilkinin tersine savrulur, kızarır, kanar, sersemler
@@ -684,9 +686,47 @@ class HavenApp:
         self.fox.show_loot(loot)
         self.window.show_bubble(f"😢 -{FOX_HUNGER_PENALTY}", duration_ms=3000)
 
-    def _on_fox_escaped(self) -> None:
-        """Pamuk tilkiden kurtuldu."""
-        self.window.show_bubble("😅", duration_ms=2000)
+    def _on_fox_escaped(self, reason: str) -> None:
+        """Pamuk tilkiden kurtuldu. reason: "rescued" / "outran" / "gone"."""
+        if reason in ("rescued", "outran"):              # ← YENİ (istatistik)
+            self._record_fox_outcome(reason)
+        if self.window.isVisible():
+            self.window.show_bubble("😅", duration_ms=2000)
+
+    # ---------------- tilki istatistikleri ----------------        ← YENİ (istatistik)
+
+    def _record_fox_outcome(self, outcome: str) -> None:
+        """Tilki karşılaşmasının sonucunu say. outcome: caught / rescued / hid / outran."""
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        if outcome == "caught":
+            state.fox_caught_count += 1
+            state.fox_safe_streak = 0
+        else:
+            if outcome == "rescued":
+                state.fox_rescued_count += 1
+            elif outcome == "hid":
+                state.fox_hid_count += 1
+            elif outcome == "outran":
+                state.fox_outran_count += 1
+            state.fox_safe_streak += 1
+            state.fox_best_safe_streak = max(state.fox_best_safe_streak, state.fox_safe_streak)
+        self.user_settings.save()
+
+    def get_fox_stats(self) -> dict:
+        """Panelin Tilki sekmesi için sayılar."""
+        state = self.user_settings.settings.get_or_create_pet_state(
+            self.current_pet.folder_name
+        )
+        return {
+            "caught": state.fox_caught_count,
+            "rescued": state.fox_rescued_count,
+            "hid": state.fox_hid_count,
+            "outran": state.fox_outran_count,
+            "safe_streak": state.fox_safe_streak,
+            "best_safe_streak": state.fox_best_safe_streak,
+        }
 
     def _on_pet_clicked(self) -> None:
         self.animator.trigger_behavior("happy_jump")

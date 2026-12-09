@@ -16,11 +16,12 @@ from panel.tabs.main_tab import MainTab
 from panel.tabs.placeholder_tab import PlaceholderTab
 from panel.tabs.settings_tab import SettingsTab
 from panel.tabs.inventory_tab import InventoryTab
+from panel.tabs.fox_tab import FoxTab                     # ← YENİ (tilki)
 from panel.tabs.about_tab import AboutTab
 
 
 # Sekme kimlikleri, sırasıyla. Görünen adlar i18n'den gelir: t("tab.<kimlik>")
-TABS = ["main", "settings", "appearance", "inventory", "chat", "reminders", "about"]
+TABS = ["main", "settings", "appearance", "inventory", "fox", "chat", "reminders", "about"]
 
 LANGUAGES = [("tr", "TR"), ("en", "EN")]
 
@@ -138,6 +139,8 @@ class PanelWindow(QMainWindow):
             return SettingsTab(self.haven_app)
         if tab_id == "inventory":
             return InventoryTab(self.haven_app)
+        if tab_id == "fox":                                 # ← YENİ (tilki)
+            return FoxTab(self.haven_app)
         if tab_id == "about":
             return AboutTab(self.haven_app)
         return PlaceholderTab(t(f"tab.{tab_id}"))
