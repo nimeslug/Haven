@@ -20,6 +20,7 @@ from pet_loader import list_available_pets, load_pet, Pet
 from animator import Animator
 from overlay import OverlayWindow, HURT_STUN_MS
 from fox import FoxController                              # ← YENİ (tilki)
+from burrow import BurrowWindow                            # ← YENİ (yuva)
 from panel.main_window import PanelWindow
 from user_settings import UserSettingsStore
 from i18n import set_language, get_language                # ← YENİ
@@ -85,6 +86,11 @@ class HavenApp:
         self.window.walk_blocked.connect(self.animator.on_walk_blocked)
 
         self._place_window_bottom_right()
+
+        # Yuva: ekranda duran, sürüklenebilen toprak yuva          ← YENİ (yuva)
+        self.burrow = BurrowWindow(ASSETS_DIR / "burrow", self.current_pet.display_size)
+        self.burrow.moved.connect(self._on_burrow_moved)
+        self._place_burrow()
 
         self._cursor_timer = QTimer()
         self._cursor_timer.timeout.connect(self._check_cursor_direction)
@@ -169,6 +175,7 @@ class HavenApp:
             self.current_pet = load_pet(pet_dir, size_override=new_size)
             self._apply_preferences_to_pet()
             self.window.resize(new_size, new_size)
+            self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
             self.animator.switch_pet(self.current_pet)
             self._restore_pet_state()
         else:
@@ -193,9 +200,11 @@ class HavenApp:
 
         if new_size != old_size:
             self.window.resize(new_size, new_size)
+            self.burrow.set_pet_size(new_size)                     # ← YENİ (yuva)
 
         self.animator.switch_pet(self.current_pet)
         self._restore_pet_state()
+        self._place_burrow()                                       # ← YENİ (yuva): varsayılan yere
 
         self.user_settings.save()
 
@@ -268,8 +277,11 @@ class HavenApp:
     def _toggle_visibility(self) -> None:
         if self.window.isVisible():
             self.window.hide()
+            self.burrow.hide()                                     # ← YENİ (yuva)
         else:
+            self._show_burrow()                                    # ← YENİ (yuva)
             self.window.show()
+            self.window.raise_()
 
     def toggle_sleep(self) -> None:
         """Kullanıcı uyut/uyandır dedi (tray, sağ tık menüsü, panel). Görev olayı da kaydedilir."""
@@ -391,8 +403,8 @@ class HavenApp:
 
     def on_pet_fed(self, food_key: str) -> None:
         """Panelden çağrılır: bir yem verildi."""
-        self._record_quest_event("feed", food_key=food_key)
         self.window.clear_bandage()          # ← YENİ (tilki): yem yarayı iyileştirir
+        self._record_quest_event("feed", food_key=food_key)
         self._record_quest_event("different_food", food_key=food_key)
 
     # ---------------- envanter ödülleri ----------------
@@ -553,6 +565,41 @@ class HavenApp:
 
         return None  # uygun hedef bulunamadı: klasik yatay yürüyüş
 
+    # ---------------- yuva ----------------                      ← YENİ (yuva)
+
+    def _place_burrow(self) -> None:
+        """Yuvayı kayıtlı yerine koy; kayıt yoksa ya da ekran dışındaysa sol alta."""
+        if not self.burrow.enabled:
+            return
+        screen = QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        geo = screen.availableGeometry()
+        w, h = self.burrow.width(), self.burrow.height()
+        prefs = self.user_settings.settings.preferences
+
+        if prefs.burrow_x is not None and prefs.burrow_y is not None:
+            x, y = prefs.burrow_x, prefs.burrow_y
+        else:
+            x = geo.left() + 60
+            y = geo.bottom() - h - 10
+        # Ekran değiştiyse (çözünürlük, monitör) görünür alana çek
+        x = max(geo.left(), min(x, geo.right() - w))
+        y = max(geo.top(), min(y, geo.bottom() - h))
+        self.burrow.move(x, y)
+
+    def _show_burrow(self) -> None:
+        if self.burrow.enabled:
+            self.burrow.show()
+
+    def _on_burrow_moved(self) -> None:
+        """Kullanıcı yuvayı taşıdı: yerini kaydet, Pamuk yine önde görünsün."""
+        prefs = self.user_settings.settings.preferences
+        prefs.burrow_x = self.burrow.x()
+        prefs.burrow_y = self.burrow.y()
+        self.user_settings.save()
+        self.window.raise_()
+
     def _place_window_bottom_right(self) -> None:
         screen = QGuiApplication.primaryScreen()
         if screen is None:
@@ -693,12 +740,14 @@ class HavenApp:
     def _quit(self) -> None:
         self._persist_pet_state()
         self.fox.stop()                                           # ← YENİ (tilki)
+        self.burrow.hide()                                        # ← YENİ (yuva)
         if self._panel is not None:
             self._panel.close()
         self.tray.hide()
         self.qt_app.quit()
 
     def run(self) -> int:
+        self._show_burrow()          # ← YENİ (yuva): önce yuva, sonra Pamuk (Pamuk önde dursun)
         self.window.show()
         self.animator.start()
         self.fox.start()                                          # ← YENİ (tilki)

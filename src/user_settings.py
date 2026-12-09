@@ -29,6 +29,13 @@ class PetState:
     quests_generated_date: str = ""
     quest_round: int = 1                                   # bugün kaçıncı görev turunda
     quests_used_keys: List[str] = field(default_factory=list)  # bugün çıkmış görev anahtarları
+    # Tilki istatistikleri                                  ← YENİ (tilki, Adım 3'te panelde görünecek)
+    fox_caught_count: int = 0          # tilki kaç kez yakaladı
+    fox_rescued_count: int = 0         # tilkiye tıklayıp kaç kez kurtarıldı
+    fox_hid_count: int = 0             # yuvaya saklanıp kaç kez kurtuldu
+    fox_outran_count: int = 0          # tilki yetişemeyip kaç kez vazgeçti
+    fox_safe_streak: int = 0           # üst üste kaç kez yakalanmadan kurtuldu
+    fox_best_safe_streak: int = 0      # en uzun kurtulma serisi
 
 
 @dataclass
@@ -47,6 +54,8 @@ class UserPreferences:
     autostart_enabled: Optional[bool] = None
     language: Optional[str] = None                  # ← YENİ: "tr" / "en", None = Türkçe
     roam_mode: Optional[str] = None                 # ← YENİ: "horizontal" / "bottom_half" / "screen", None = bottom_half
+    burrow_x: Optional[int] = None                  # ← YENİ (yuva): yuvanın ekrandaki yeri, None = sol alt
+    burrow_y: Optional[int] = None                  # ← YENİ (yuva)
 
 
 @dataclass
