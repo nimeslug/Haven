@@ -11,7 +11,9 @@ Akış:
 - Pamuk köşeye sıkışırsa yukarı/aşağı kaçar
 - Atlayış tutarsa: pet_caught sinyali (main.py yem çalar, açlığı düşürür)
 - Atlayış boşa giderse kovalamaya devam eder
+- Yuva varsa Pamuk oraya koşar; girerse pet_hid sinyali, tilki yuvayı koklayıp gider
 - Yetişemezse ya da tilkiye tıklanırsa: pet_escaped sinyali, tilki gider
+- Tilki ekrandan çıkınca fox_left sinyali (Pamuk yuvadan çıkar)
 """
 from __future__ import annotations
 
@@ -59,6 +61,10 @@ SLEEP_NOTICE_RATIO = 1.0          # uyuyan Pamuk tilkiyi ancak bu kadar yaklaş�
 ESCAPE_EDGE_ROOM_RATIO = 0.6      # Pamuk'un önünde bundan az yer kaldıysa yukarı/aşağı kaçar
 CAUGHT_PAUSE_MS = 2500            # yakaladıktan sonra ne kadar dursun (çaldığını gösterir)
 
+# Yuva
+HIDE_DISTANCE_RATIO = 0.4         # Pamuk yuva girişine bu kadar yaklaşınca içeri girer
+SNIFF_MS = 2500                   # tilki yuvayı ne kadar koklasın
+
 
 class FoxState(Enum):
     GONE = "gone"            # ekranda yok, bir sonraki gelişi bekliyor
@@ -67,6 +73,7 @@ class FoxState(Enum):
     CHASING = "chasing"      # Pamuk'u kovalıyor
     POUNCING = "pouncing"    # Pamuk'un üstüne atılıyor (havada)
     CAUGHT = "caught"        # Pamuk'u yakaladı, kısa süre duruyor
+    SNIFFING = "sniffing"    # Pamuk yuvaya saklandı, tilki yuvayı kokluyor
     LEAVING = "leaving"      # koşarak gidiyor
 
 
@@ -122,6 +129,8 @@ class FoxController(QObject):
 
     pet_caught = Signal()     # tilki Pamuk'u yakaladı
     pet_escaped = Signal()    # Pamuk kurtuldu (tilki yetişemedi ya da tilkiye tıklandı)
+    pet_hid = Signal()        # Pamuk yuvaya girdi
+    fox_left = Signal()       # tilki ekrandan çıktı
 
     def __init__(
         self,
@@ -129,11 +138,13 @@ class FoxController(QObject):
         pet_window: QWidget,
         pet_size_provider: Callable[[], int],
         animator,
+        burrow=None,
     ):
         super().__init__()
         self._pet_window = pet_window
         self._pet_size_provider = pet_size_provider
         self._animator = animator
+        self._burrow = burrow     # BurrowWindow ya da None
 
         self._raw_frames = self._load_frames(fox_dir)
         self._enabled = self._raw_frames is not None
@@ -161,6 +172,7 @@ class FoxController(QObject):
         self._pounce_from = (0.0, 0.0)
         self._pounce_to = (0.0, 0.0)
         self._pounce_elapsed = 0
+        self._sniff_arrived = False   # tilki yuvanın yanına vardı mı
 
         self._spawn_timer = QTimer(self)
         self._spawn_timer.setSingleShot(True)
@@ -180,6 +192,10 @@ class FoxController(QObject):
         self._caught_timer.setSingleShot(True)
         self._caught_timer.timeout.connect(self._start_leaving)
 
+        self._sniff_timer = QTimer(self)
+        self._sniff_timer.setSingleShot(True)
+        self._sniff_timer.timeout.connect(self._give_up_sniffing)
+
     # ---------------- dış API ----------------
 
     def start(self) -> None:
@@ -190,7 +206,7 @@ class FoxController(QObject):
     def stop(self) -> None:
         """Uygulama kapanırken çağrılır."""
         for timer in (self._spawn_timer, self._tick_timer, self._frame_timer,
-                      self._pause_timer, self._caught_timer):
+                      self._pause_timer, self._caught_timer, self._sniff_timer):
             timer.stop()
         self._animator.stop_escape()
         self.window.hide()
@@ -249,7 +265,8 @@ class FoxController(QObject):
         self._anim_index = 1 - self._anim_index
         if self._state == FoxState.SNEAKING:
             self._show_frame("fox_sneak_1" if self._anim_index == 0 else "fox_sneak_2")
-        elif self._state in (FoxState.CHASING, FoxState.LEAVING):
+        elif self._state in (FoxState.CHASING, FoxState.LEAVING) or (
+                self._state == FoxState.SNIFFING and not self._sniff_arrived):
             self._show_frame("fox_run_1" if self._anim_index == 0 else "fox_run_2")
 
     # ---------------- yardımcılar ----------------
@@ -276,9 +293,42 @@ class FoxController(QObject):
         pet_cx = self._pet_window.frameGeometry().center().x()
         return (pet_cx - fox_cx) * self._dir
 
+    # ---------------- yuva yardımcıları ----------------
+
+    def _burrow_usable(self) -> bool:
+        b = self._burrow
+        return b is not None and b.enabled and b.isVisible() and not b.is_occupied()
+
+    def _vector_to_burrow(self) -> Tuple[float, float]:
+        """Pamuk'un penceresinden yuva girişine olan yer değiştirme (alt-orta noktaya göre)."""
+        pet = self._pet_window.frameGeometry()
+        entrance = self._burrow.entrance_center()
+        bottom = self._burrow.frameGeometry().bottom()
+        return float(entrance.x() - pet.center().x()), float(bottom - pet.bottom())
+
+    def _burrow_blocked_by_fox(self) -> bool:
+        """Tilki, Pamuk ile yuva arasında mı? (Öyleyse yuvaya koşmak tilkinin ağzına koşmak olur.)"""
+        fw, _ = self._fox_size()
+        pet_cx = self._pet_window.frameGeometry().center().x()
+        fox_cx = self._x + fw / 2
+        to_burrow, _ = self._vector_to_burrow()
+        to_fox = fox_cx - pet_cx
+        same_side = (to_burrow > 0) == (to_fox > 0)
+        return same_side and abs(to_fox) < abs(to_burrow)
+
+    def _pet_reached_burrow(self) -> bool:
+        if not self._burrow_usable():
+            return False
+        dx, dy = self._vector_to_burrow()
+        return math.hypot(dx, dy) <= self._pet_size_provider() * HIDE_DISTANCE_RATIO
+
     def _escape_vector(self) -> Tuple[float, float]:
-        """Pamuk hangi yöne kaçsın: tilkinin tersine. Önünde yer kalmadıysa
-        (ekran kenarı) yukarı ya da aşağı, hangisinde daha çok yer varsa."""
+        """Pamuk hangi yöne kaçsın. Yuva varsa ve yolu açıksa yuvaya;
+        yoksa tilkinin tersine. Önünde yer kalmadıysa (ekran kenarı)
+        yukarı ya da aşağı, hangisinde daha çok yer varsa."""
+        if self._burrow_usable() and not self._burrow_blocked_by_fox():
+            return self._vector_to_burrow()
+
         away = self._dir     # tilki Pamuk'a doğru bu yönde koşuyor; Pamuk da aynı yöne kaçar
         pet = self._pet_window.frameGeometry()
         screen = QGuiApplication.primaryScreen()
@@ -384,13 +434,19 @@ class FoxController(QObject):
                 self._start_pause()
                 return
 
-        elif self._state == FoxState.CHASING:
-            if self._chase_tick():
+        elif self._state in (FoxState.CHASING, FoxState.POUNCING):
+            # Pamuk yuvaya vardıysa içeri girer (atlayışın ortasında bile)
+            if self._pet_noticed and self._pet_reached_burrow():
+                self._start_sniff()
+                return
+            if self._state == FoxState.CHASING:
+                if self._chase_tick():
+                    return
+            elif self._pounce_tick():
                 return
 
-        elif self._state == FoxState.POUNCING:
-            if self._pounce_tick():
-                return
+        elif self._state == FoxState.SNIFFING:
+            self._sniff_tick()
 
         elif self._state == FoxState.LEAVING:
             self._x += self._dir * RUN_SPEED_PX
@@ -532,6 +588,49 @@ class FoxController(QObject):
         self.pet_caught.emit()          # main.py burada show_loot() ile baloncuğu günceller
         self._caught_timer.start(CAUGHT_PAUSE_MS)
 
+    def _start_sniff(self) -> None:
+        """Pamuk yuvaya girdi: tilki yuvanın yanına koşup koklar, sonra vazgeçer."""
+        self._state = FoxState.SNIFFING
+        self._sniff_arrived = False
+        self._animator.stop_escape()
+        self.pet_hid.emit()                 # main.py Pamuk'u gizler, yuvada kulaklar görünür
+        self._show_frame("fox_run_1")
+        self._frame_timer.start(RUN_FRAME_MS)
+
+    def _sniff_tick(self) -> None:
+        """Yuvanın yanına kadar koş, varınca dur ve kokla."""
+        if self._sniff_arrived:
+            return
+        fw, fh = self._fox_size()
+        b = self._burrow.frameGeometry()
+        fox_cx = self._x + fw / 2
+        # Yuvanın, tilkinin geldiği tarafındaki kenarında dursun
+        side = -1 if fox_cx < b.center().x() else 1
+        target_cx = b.center().x() + side * (b.width() * 0.5 + fw * 0.25)
+        gap = target_cx - fox_cx
+        speed = float(self._chase_speed)
+        if abs(gap) > speed:
+            self._dir = 1 if gap > 0 else -1
+            self._x += self._dir * speed
+        else:
+            self._x += gap
+        # Alt kenarı yuvanın alt kenarıyla hizala
+        target_y = float(b.bottom() - fh)
+        self._y += max(-speed, min(speed, target_y - self._y))
+
+        if abs(gap) <= speed and abs(target_y - self._y) < 1:
+            self._sniff_arrived = True
+            self._frame_timer.stop()
+            # Yuvaya bakacak şekilde dön
+            self._dir = 1 if b.center().x() > self._x + fw / 2 else -1
+            self._show_frame("fox_idle")
+            self._bubble.show_emoji("❓", self.window, SNIFF_MS)
+            self._sniff_timer.start(SNIFF_MS)
+
+    def _give_up_sniffing(self) -> None:
+        self._bubble.show_emoji("😾", self.window, 1500)
+        self._start_leaving()
+
     def _end_chase(self) -> None:
         """Pamuk kurtuldu: tilki gider."""
         self._animator.stop_escape()
@@ -542,6 +641,7 @@ class FoxController(QObject):
         self._state = FoxState.LEAVING
         self._pause_timer.stop()
         self._caught_timer.stop()
+        self._sniff_timer.stop()
         # Geldiği kenara geri dön
         self._dir = 1 if self._home_x > self._x else -1
         self._anim_index = 0
@@ -566,12 +666,13 @@ class FoxController(QObject):
         self.window.hide()
         self._state = FoxState.GONE
         self._schedule_next()
+        self.fox_left.emit()                # Pamuk yuvadaysa dışarı çıkabilir
 
     # ---------------- olaylar ----------------
 
     def _on_clicked(self) -> None:
         """Tilkiye tıklandı: hemen kaçar."""
-        if self._state in (FoxState.SNEAKING, FoxState.PAUSING):
+        if self._state in (FoxState.SNEAKING, FoxState.PAUSING, FoxState.SNIFFING):
             self._start_leaving()
         elif self._state in (FoxState.CHASING, FoxState.POUNCING):
             self._end_chase()       # Pamuk'u kurtardın

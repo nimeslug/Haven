@@ -110,9 +110,12 @@ class HavenApp:
             pet_window=self.window,
             pet_size_provider=lambda: self.current_pet.display_size,
             animator=self.animator,
+            burrow=self.burrow,                                    # ← YENİ (yuva)
         )
         self.fox.pet_caught.connect(self._on_fox_caught)
         self.fox.pet_escaped.connect(self._on_fox_escaped)
+        self.fox.pet_hid.connect(self._on_pet_hid)                 # ← YENİ (yuva)
+        self.fox.fox_left.connect(self._on_fox_left)               # ← YENİ (yuva)
 
     # ---------------- yardımcı ----------------
 
@@ -275,13 +278,16 @@ class HavenApp:
             self._toggle_visibility()
 
     def _toggle_visibility(self) -> None:
-        if self.window.isVisible():
+        # Pamuk yuvadaysa penceresi gizli ama Pamuk "görünür" sayılır   ← YENİ (yuva)
+        pet_shown = self.window.isVisible() or self.burrow.is_occupied()
+        if pet_shown:
             self.window.hide()
-            self.burrow.hide()                                     # ← YENİ (yuva)
+            self.burrow.hide()
         else:
-            self._show_burrow()                                    # ← YENİ (yuva)
-            self.window.show()
-            self.window.raise_()
+            self._show_burrow()
+            if not self.burrow.is_occupied():
+                self.window.show()
+                self.window.raise_()
 
     def toggle_sleep(self) -> None:
         """Kullanıcı uyut/uyandır dedi (tray, sağ tık menüsü, panel). Görev olayı da kaydedilir."""
@@ -600,6 +606,33 @@ class HavenApp:
         self.user_settings.save()
         self.window.raise_()
 
+    def _on_pet_hid(self) -> None:
+        """Pamuk tilkiden kaçıp yuvaya girdi: penceresini gizle, yuvada kulakları görünsün."""
+        self.animator.stun(10 * 60 * 1000)     # içerideyken yürümesin, davranış yapmasın
+        self.window.hide()
+        self.burrow.set_occupied(True)
+
+    def _on_fox_left(self) -> None:
+        """Tilki ekrandan çıktı: Pamuk yuvadaysa biraz bekleyip dışarı çıksın."""
+        if self.burrow.is_occupied():
+            QTimer.singleShot(1200, self._leave_burrow)
+
+    def _leave_burrow(self) -> None:
+        if not self.burrow.is_occupied():
+            return
+        self.burrow.set_occupied(False)
+        if not self.burrow.isVisible():        # kullanıcı bu arada gizlediyse çıkma
+            return
+        # Pamuk'u yuvanın girişine, alt kenarları hizalı koy
+        entrance = self.burrow.entrance_center()
+        x = entrance.x() - self.window.width() // 2
+        y = self.burrow.frameGeometry().bottom() - self.window.height()
+        self.window.move(x, y)
+        self.window.show()
+        self.window.raise_()
+        self.animator.stun(0)                  # sersemlik/bekleme biter, normal hayat
+        self.window.show_bubble("😌", duration_ms=2000)
+
     def _place_window_bottom_right(self) -> None:
         screen = QGuiApplication.primaryScreen()
         if screen is None:
@@ -653,6 +686,8 @@ class HavenApp:
         self.animator.trigger_behavior("happy_jump")
 
     def _on_bubble_requested(self, emoji: str) -> None:
+        if not self.window.isVisible():          # ← YENİ (yuva): yuvadayken baloncuk çıkmasın
+            return
         self.window.show_bubble(emoji, duration_ms=self.current_pet.bubbles.duration_ms)
 
     def _check_cursor_direction(self) -> None:
